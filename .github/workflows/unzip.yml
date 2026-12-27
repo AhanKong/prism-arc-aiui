@@ -1,0 +1,32 @@
+name: unzip
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'prism-arc-sim.zip'
+      - '.github/workflows/unzip.yml'
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract zip to repository root
+        run: |
+          rm -rf /tmp/extract && mkdir -p /tmp/extract
+          unzip -o prism-arc-sim.zip -d /tmp/extract
+          cd /tmp/extract
+          entries=$(find . -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$entries" -eq 1 ] && [ -d "$(find . -mindepth 1 -maxdepth 1)" ]; then
+            inner=$(find . -mindepth 1 -maxdepth 1)
+            cp -a "$inner"/. "$GITHUB_WORKSPACE"/
+          else
+            cp -a . "$GITHUB_WORKSPACE"/
+          fi
+          cd "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git diff --cached --quiet || git commit -m 'Unzip prism-arc-sim.zip to root'
+          git push
