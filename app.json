@@ -2,7 +2,8 @@
   "pages": [
     "pages/home/home",
     "pages/probe/probe",
-    "pages/game/game"
+    "pages/game/game",
+    "pages/selfcheck/selfcheck"
   ],
   "permissions": [],
   "window": {
