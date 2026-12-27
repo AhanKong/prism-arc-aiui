@@ -2,9 +2,9 @@
 <script setup>
 import wx from 'wx';
 import { createGame, tick, rankOf, multiplierForm, settlement, feedbackForEvent, wavePhase } from '../../utils/prism-core.js';
-import { quatToYawPitch, mapYawToShield } from '../../config/sensors.js';
+import { quatToYawPitch, mapYawToShield, createHeadTracker, feedHead, calibrate } from '../../config/sensors.js';
 export default { data:{phase:'cal',count:3,score:0,hp:3,mult:1,shield:0,shieldX:240,bolts:[],rings:[],flash:0,form:'单线细弧',phaseLabel:'',eventLabel:'',msg:'正视前方校准 · 单击开始',rank:'',settle:''},
- onLoad(){this.yaw=0;this.nod=false;this.sensors=[];this.mkSensors();
+ onLoad(){this.tr=createHeadTracker();this.shieldAng=0;this.yaw=0;this.nod=false;this.sensors=[];this.mkSensors();
    try{const r=this.enableWorldAwareness&&this.enableWorldAwareness();if(r&&r.catch)r.catch(()=>{});}catch(e){}},
  onShow(){for(const s of this.sensors){try{s.start();}catch(e){}}},
  onHide(){for(const s of this.sensors){try{s.stop();}catch(e){}}},
@@ -14,13 +14,13 @@ export default { data:{phase:'cal',count:3,score:0,hp:3,mult:1,shield:0,shieldX:
    try{const s=new C({frequency:30});this.sensors.push(s);
      s.addEventListener('reading',()=>{if(s.hasReading!==false)fn(s);});
      s.addEventListener('error',()=>{});}catch(e){}};
-  mk('AbsoluteOrientationSensor',s=>{if(s.quaternion){this.yaw=quatToYawPitch(s.quaternion).yaw;this.absT=Date.now();}});
+  mk('AbsoluteOrientationSensor',s=>{if(s.quaternion){this.lastQ=s.quaternion;const r=feedHead(this.tr,{q:s.quaternion,t:Date.now()});this.yaw=r.yaw;this.shieldAng=r.shield;if(r.nod)this.nod=true;this.absT=Date.now();}});
   this.gy=0;mk('Gyroscope',s=>{if(s.y!=null&&Date.now()-(this.absT||0)>1000){this.gy+=s.y*0.9;this.yaw=this.gy;}});},
  begin(){this.g=createGame({seed:Date.now()%100000});this.setData({phase:'count',count:3,msg:'准备'});let n=3;
   const cd=setInterval(()=>{n--;if(n<=0){clearInterval(cd);this.setData({phase:'play',msg:''});this.loop();}else this.setData({count:n});},700);},
  loop(){let last=Date.now();this.timer=setInterval(()=>{const now=Date.now();const dt=Math.min(0.1,(now-last)/1000);last=now;
-   if(this.orientationSensor&&this.orientationSensor.quaternion&&Date.now()-(this.absT||0)>1000)this.yaw=quatToYawPitch(this.orientationSensor.quaternion).yaw;
-   tick(this.g,dt,{shieldAngle:mapYawToShield(this.yaw,this.zero||0),nod:this.nod});this.nod=false;
+   if(this.orientationSensor&&this.orientationSensor.quaternion&&Date.now()-(this.absT||0)>1000){this.lastQ=this.orientationSensor.quaternion;const r=feedHead(this.tr,{q:this.lastQ,t:Date.now()});this.yaw=r.yaw;this.shieldAng=r.shield;if(r.nod)this.nod=true;}
+   tick(this.g,dt,{shieldAngle:this.lastQ?this.shieldAng:mapYawToShield(this.yaw,this.zero||0),nod:this.nod});this.nod=false;
    const bolts=this.g.bolts.map(b=>({x:Math.round(240+Math.sin(b.angle*Math.PI/180)*(60+b.dist*200)),y:Math.round(300-b.dist*240),k:b.kind}));
    const rings=this.g.rings.map(r=>({d:Math.round(r.dist*100)}));
    let flash=0,eventLabel=this.data.eventLabel;
@@ -36,7 +36,7 @@ export default { data:{phase:'cal',count:3,score:0,hp:3,mult:1,shield:0,shieldX:
      this.setData({phase:'over',rank:st.rank,settle:'最佳 '+st.best+(st.newBest?' 新纪录':'')+(st.nextRank?' · 距'+st.nextRank+' '+st.toNext:'')+(st.newlyUnlocked.length?' · 解锁 '+st.newlyUnlocked.map(v=>v.name).join('/'):' · 弧盾 '+st.variants[st.variants.length-1].name),msg:'单击再来一局 · 双击返回'});}},50);},
  onKeyDown(e){const c=e&&e.code;if(c==='ArrowLeft'||c==='ArrowUp')this.yaw-=6;if(c==='ArrowRight'||c==='ArrowDown')this.yaw+=6;},
  onKeyUp(e){const c=e&&e.code;
-  if(c==='Enter'){if(this.data.phase==='cal'){this.zero=this.yaw;this.begin();}else if(this.data.phase==='play'){this.nod=true;}else if(this.data.phase==='over'){this.begin();}}
+  if(c==='Enter'){if(this.data.phase==='cal'){this.zero=this.yaw;if(this.lastQ)calibrate(this.tr,this.lastQ);this.begin();}else if(this.data.phase==='play'){this.nod=true;}else if(this.data.phase==='over'){this.begin();}}
   if(c==='Backspace'){wx.navigateBack();}} };
 </script>
 <template><view class="page {{flash>0?'flash':''}}">
