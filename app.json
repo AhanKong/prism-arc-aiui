@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/probe/probe",
+    "pages/game/game"
+  ],
+  "permissions": [],
+  "window": {
+    "navigationBarTitleText": "棱镜弧光",
+    "backgroundColor": "#000000"
+  }
+}
