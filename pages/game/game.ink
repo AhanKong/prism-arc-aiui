@@ -1,5 +1,6 @@
 <script def>{"navigationBarTitleText":"棱镜弧光"}</script>
 <script setup>
+import wx from 'wx';
 import { createGame, tick, rankOf, multiplierForm, settlement, feedbackForEvent, wavePhase } from '../../utils/prism-core.js';
 import { quatToYawPitch, mapYawToShield } from '../../config/sensors.js';
 export default { data:{phase:'cal',count:3,score:0,hp:3,mult:1,shield:0,shieldX:240,bolts:[],rings:[],flash:0,form:'单线细弧',phaseLabel:'',eventLabel:'',msg:'正视前方校准 · 单击开始',rank:'',settle:''},
@@ -16,18 +17,18 @@ export default { data:{phase:'cal',count:3,score:0,hp:3,mult:1,shield:0,shieldX:
    let flash=0,eventLabel=this.data.eventLabel;
    for(const ev of this.g.events){const f=feedbackForEvent(ev);flash=Math.max(flash,f.flashLevel);
      if(ev.label)eventLabel=ev.label;
-     if(f.vibrateMs){try{const wx=require('wx');wx.vibrateShort&&wx.vibrateShort({});}catch(e){}}}
+     if(f.vibrateMs){try{wx.vibrateShort&&wx.vibrateShort({});}catch(e){}}}
    this.setData({score:this.g.score,hp:this.g.hp,mult:this.g.multiplier,shield:Math.round(this.g.shieldAngle),
      shieldX:Math.round(240+Math.sin(this.g.shieldAngle*Math.PI/180)*150),bolts,rings,flash,
      form:multiplierForm(this.g.multiplier).form,phaseLabel:wavePhase(this.g.t),eventLabel});
-   if(this.g.over){clearInterval(this.timer);let prevBest=0;try{const wx=require('wx');prevBest=wx.getStorageSync('prismBest')||0;}catch(e){}
+   if(this.g.over){clearInterval(this.timer);let prevBest=0;try{prevBest=wx.getStorageSync('prismBest')||0;}catch(e){}
      const st=settlement(this.g,prevBest);
-     try{const wx=require('wx');wx.setStorageSync('prismBest',st.best);}catch(e){}
+     try{wx.setStorageSync('prismBest',st.best);}catch(e){}
      this.setData({phase:'over',rank:st.rank,settle:'最佳 '+st.best+(st.newBest?' 新纪录':'')+(st.nextRank?' · 距'+st.nextRank+' '+st.toNext:'')+(st.newlyUnlocked.length?' · 解锁 '+st.newlyUnlocked.map(v=>v.name).join('/'):' · 弧盾 '+st.variants[st.variants.length-1].name),msg:'单击再来一局 · 双击返回'});}},50);},
- onKeyDown(e){const c=e&&e.code;if(c==='ArrowLeft')this.yaw-=6;if(c==='ArrowRight')this.yaw+=6;},
+ onKeyDown(e){const c=e&&e.code;if(c==='ArrowLeft'||c==='ArrowUp')this.yaw-=6;if(c==='ArrowRight'||c==='ArrowDown')this.yaw+=6;},
  onKeyUp(e){const c=e&&e.code;
   if(c==='Enter'){if(this.data.phase==='cal'){this.zero=this.yaw;this.begin();}else if(this.data.phase==='play'){this.nod=true;}else if(this.data.phase==='over'){this.begin();}}
-  if(c==='Backspace'){const wx=require('wx');wx.navigateBack();}} };
+  if(c==='Backspace'){wx.navigateBack();}} };
 </script>
 <template><view class="page {{flash>0?'flash':''}}">
 <text class="hud">分 {{score}} · 盾 {{hp}} · ×{{mult}} {{form}} · {{phaseLabel}}{{eventLabel?' · '+eventLabel:''}}</text>

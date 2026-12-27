@@ -1,8 +1,9 @@
 <script def>{"navigationBarTitleText":"棱镜弧光"}</script>
 <script setup>
+import wx from 'wx';
 export default { data:{sel:0,items:['传感器探针','开始游戏']},
  onKeyDown(e){const c=e&&e.code;if(c==='ArrowDown'||c==='ArrowRight')this.setData({sel:1});if(c==='ArrowUp'||c==='ArrowLeft')this.setData({sel:0});},
- onKeyUp(e){if(e&&e.code==='Enter'){const wx=require('wx');wx.navigateTo({url:this.data.sel?'/pages/game/game':'/pages/probe/probe'});}} };
+ onKeyUp(e){if(e&&(e.code==='Enter'||e.code==='Space')){wx.navigateTo({url:this.data.sel?'/pages/game/game':'/pages/probe/probe'});}} };
 </script>
 <template><view class="page"><text class="title">棱镜弧光</text><text class="sub">转头转动棱镜弧 · 把光折回去</text>
 <view class="item {{sel===0?'on':''}}"><text>传感器探针</text></view>
