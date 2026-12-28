@@ -14,7 +14,7 @@ export default { data:{diag:'ctx未取',tick:0},
  onKeyUp(e){if(e&&e.code==='Backspace')wx.navigateBack();} };
 </script>
 <page><view class="page">
-<text class="t">1文字 TEXT OK {{diag}} t{{tick}}</text>
+<text class="t">1文字 TEXT OK v1.0.10 {{diag}} t{{tick}}</text>
 <view class="row"><view class="block"></view><text class="t">2色块view</text></view>
 <canvas id="sc" width="240" height="110" class="cv"></canvas>
 <text class="t">3canvas上图 4字符画:</text>
