@@ -1,6 +1,6 @@
 <script def>{"navigationBarTitleText":"棱镜弧光"}</script>
 <script setup>
-// Canvas 守核心立体特效版（v1.3.1-core-low），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
+// Canvas 守核心立体特效版（v1.3.2-feedback），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
 // 裸 canvas 全屏、仅 width/height 定尺寸、无包裹 view、无 class 尺寸、
 // 用全局 wx，不引入 wx 模块、onReady 里取 ctx、每帧 flush、rAF 自适应冲 60FPS（掉帧降 45/30）。
 import { createGame, tick, settlement, feedbackForEvent } from '../../utils/prism-core.js';
@@ -63,7 +63,7 @@ export default { data:{},
  draw(now){if(!this.ctx)return;
    renderFrame(this.ctx,this.g||{bolts:[],rings:[],shieldAngle:0},
      {msg:this.msg,sub:this.sub,flash:this.flash||0,fx:this.fx,eventLabel:this.eventLabel||'',
-      diag:'v1.3.1-core-low '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
+      diag:'v1.3.2-feedback '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
    this.ctx.flush();},
  onKeyDown(e){const c=e&&e.code;
    if(c==='ArrowLeft'||c==='ArrowUp')this.yaw-=6;

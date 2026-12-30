@@ -1,4 +1,4 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.1-core-low）
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.2-feedback）
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -7,9 +7,12 @@
 export const W = 480, H = 352;
 export const CX = 240, CY = 238;          // 核心下移至画面68%处：光矢只从上/两侧来，上方留纵深
 export const CORE_R = 34, SHIELD_R = 82;  // 核心半径 / 弧盾轨道半径
-export const MAX_PARTICLES = 240;         // 粒子池上限（复用，不无限涨）
-export const MAX_DRAW_PARTICLES = 90;    // 单帧绘制粒子上限（控绘制量）
-export const VERSION = 'v1.3.1-core-low';
+export const MAX_PARTICLES = 420;         // 粒子池上限（复用，不无限涨）
+export const MAX_DRAW_PARTICLES = 128;   // 单帧绘制粒子上限（控绘制量，峰值≤500）
+// 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
+export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
+export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
+export const VERSION = 'v1.3.2-feedback';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -52,6 +55,7 @@ export function createFx(seed = 12345) {
     rng, particles: [], beams: [], ringsFx: [], diamonds: [], dimTrack: -1, dimT: 0,
     shake: 0, shakeT: 0, flash: 0, flashKind: 'hit', hitstopMs: 0,
     recoil: 0, coreHit: 0, shieldHist: [], multSeen: 1, t: 0,
+    arcFlash: 0, vignette: 0, multPop: 0, pulseRings: [], ambientAcc: 0,
   };
 }
 function spawn(fx, n, x, y, opt = {}) {
@@ -78,36 +82,43 @@ export function feedEvents(fx, events, g) {
       fx.beams.push({ angle: ang, age: 0, ttl: 0.34, kills: ev.kills || 0 }); if (fx.beams.length > 4) fx.beams.shift();
       fx.dimTrack = ev.track; fx.dimT = 0.34; // 反杀可读性：其余轨道变暗一档
       for (const kd of (ev.killDists || [])) { const kp = boltPos(ang, kd); fx.diamonds.push({ x: kp.x, y: kp.y, age: 0, ttl: 0.45 }); if (fx.diamonds.length > 8) fx.diamonds.shift(); }
-      spawn(fx, 26 + (ev.kills || 0) * 10, px, py, { speed: 190, life: 0.6, size: 3 });
-      spawn(fx, 10, px, py, { speed: 260, life: 0.4, size: 2, dir: Math.atan2(dir.y, dir.x), spread: 0.7 });
-      fx.shake = Math.min(10, fx.shake + 3); fx.recoil = 1; fx.hitstopMs = Math.max(fx.hitstopMs, 40);
-      fx.flash = Math.max(fx.flash, 0.16); fx.flashKind = 'perfect';
+      spawn(fx, 52 + (ev.kills || 0) * 20, px, py, { speed: 230, life: 0.7, size: 3.4 });
+      spawn(fx, 20, px, py, { speed: 320, life: 0.45, size: 2.2, dir: Math.atan2(dir.y, dir.x), spread: 0.7 });
+      for (const kd of (ev.killDists || [])) { const kp = boltPos(ang, kd);
+        spawn(fx, 30, kp.x, kp.y, { speed: 260, life: 0.75, size: 3.6 }); } // 被贯穿光矢大爆散
+      fx.pulseRings.push({ x: px, y: py, age: 0, ttl: 0.5 }); if (fx.pulseRings.length > 6) fx.pulseRings.shift();
+      fx.shake = Math.min(14, fx.shake + 5); fx.recoil = 1.6; fx.arcFlash = 1; fx.multPop = 1;
+      fx.hitstopMs = Math.max(fx.hitstopMs, PERFECT_HITSTOP_MS);
+      fx.flash = Math.max(fx.flash, 0.28); fx.flashKind = 'perfect';
     } else if (ev.type === 'deflect') {
-      spawn(fx, 14, px, py, { speed: 150, life: 0.45, size: 2.4, color: GREENS.coreMid });
-      fx.shake = Math.min(10, fx.shake + 1.4); fx.recoil = Math.max(fx.recoil, 0.55);
+      spawn(fx, 28, px, py, { speed: 190, life: 0.5, size: 2.6, color: GREENS.coreMid });
+      spawn(fx, 14, px, py, { speed: 300, life: 0.55, size: 3.2, dir: Math.atan2(dir.y, dir.x), spread: 1.1, color: GREENS.bolt }); // 碎片飞散
+      fx.shake = Math.min(14, fx.shake + 2.4); fx.recoil = Math.max(fx.recoil, 0.9); fx.arcFlash = Math.max(fx.arcFlash, 0.55);
     } else if (ev.type === 'crack') {
-      spawn(fx, 18, px, py, { speed: 170, life: 0.5, size: 3, color: GREENS.heavy });
-      fx.shake = Math.min(10, fx.shake + 2.6); fx.recoil = Math.max(fx.recoil, 0.8);
+      spawn(fx, 34, px, py, { speed: 210, life: 0.55, size: 3.4, color: GREENS.heavy });
+      spawn(fx, 12, px, py, { speed: 320, life: 0.5, size: 3, dir: Math.atan2(dir.y, dir.x), spread: 0.9 });
+      fx.shake = Math.min(14, fx.shake + 3.6); fx.recoil = Math.max(fx.recoil, 1.1); fx.arcFlash = Math.max(fx.arcFlash, 0.7);
     } else if (ev.type === 'miss') {
-      spawn(fx, 34, CX, CY, { speed: 230, life: 0.8, size: 3.4, color: GREENS.bolt });
-      spawn(fx, 16, CX, CY, { speed: 120, life: 1.0, size: 4.5, color: GREENS.heavy }); // 护盾碎裂
-      fx.ringsFx.push({ age: 0, ttl: 0.5, kind: 'hit' });
-      fx.shake = Math.min(12, fx.shake + 9); fx.coreHit = 1;
-      fx.flash = Math.max(fx.flash, 0.42); fx.flashKind = 'hit';
+      spawn(fx, 60, CX, CY, { speed: 280, life: 0.9, size: 3.8, color: GREENS.bolt });
+      spawn(fx, 34, CX, CY, { speed: 150, life: 1.1, size: 5, color: GREENS.heavy }); // 护盾碎裂喷
+      fx.ringsFx.push({ age: 0, ttl: 0.6, kind: 'hit' });
+      fx.shake = Math.min(16, fx.shake + 13); fx.coreHit = 1; fx.vignette = 1;
+      fx.hitstopMs = Math.max(fx.hitstopMs, MISS_HITSTOP_MS);
+      fx.flash = Math.max(fx.flash, 0.65); fx.flashKind = 'hit';
     } else if (ev.type === 'shockwave') {
-      fx.ringsFx.push({ age: 0, ttl: ev.limit ? 0.65 : 0.5, kind: ev.limit ? 'limit' : 'wave' });
-      spawn(fx, ev.limit ? 44 : 26, CX, CY, { speed: ev.limit ? 330 : 250, life: 0.65, size: 2.8 });
-      fx.shake = Math.min(12, fx.shake + (ev.limit ? 7 : 4));
-      fx.hitstopMs = Math.max(fx.hitstopMs, 55);
-      if (ev.limit) { fx.flash = Math.max(fx.flash, 0.3); fx.flashKind = 'perfect'; }
+      fx.ringsFx.push({ age: 0, ttl: ev.limit ? 0.85 : 0.55, kind: ev.limit ? 'limit' : 'wave' });
+      spawn(fx, ev.limit ? LIMIT_PARTICLES : 48, CX, CY, { speed: ev.limit ? 400 : 290, life: 0.8, size: 3.2 });
+      fx.shake = Math.min(16, fx.shake + (ev.limit ? 10 : 5));
+      fx.hitstopMs = Math.max(fx.hitstopMs, ev.limit ? LIMIT_HITSTOP_MS : 55);
+      if (ev.limit) { fx.flash = Math.max(fx.flash, 0.45); fx.flashKind = 'perfect'; fx.multPop = 1; }
     } else if (ev.type === 'overload') {
-      spawn(fx, 40, CX, CY, { speed: 200, life: 0.9, size: 3, grav: 60 }); // 倍率/过载喷泉
+      spawn(fx, 64, CX, CY, { speed: 240, life: 1.0, size: 3.4, grav: 60 }); // 倍率/过载喷泉
       fx.flash = Math.max(fx.flash, 0.22); fx.flashKind = 'perfect';
     }
   }
   // 倍率升级粒子喷泉
   const mult = g ? (g.multiplier || 1) : 1;
-  if (mult > fx.multSeen) spawn(fx, 36, CX, CY + CORE_R, { speed: 170, life: 0.85, size: 3, dir: -Math.PI / 2, spread: 1.5, grav: 40 });
+  if (mult > fx.multSeen) { spawn(fx, 60, CX, CY + CORE_R, { speed: 210, life: 0.95, size: 3.4, dir: -Math.PI / 2, spread: 1.5, grav: 40 }); fx.multPop = 1; }
   fx.multSeen = mult;
   return fx;
 }
@@ -116,8 +127,18 @@ export function updateFx(fx, dt) {
   fx.t += d;
   fx.shake *= Math.exp(-7.5 * d); if (fx.shake < 0.05) fx.shake = 0;   // 震屏衰减
   fx.flash *= Math.exp(-9 * d); if (fx.flash < 0.01) fx.flash = 0;
-  fx.recoil *= Math.exp(-10 * d);
+  fx.recoil *= Math.exp(-8 * d);
   fx.coreHit *= Math.exp(-6 * d);
+  fx.arcFlash *= Math.exp(-7 * d); if (fx.arcFlash < 0.02) fx.arcFlash = 0;
+  fx.vignette *= Math.exp(-3.2 * d); if (fx.vignette < 0.02) fx.vignette = 0;
+  fx.multPop *= Math.exp(-5 * d); if (fx.multPop < 0.02) fx.multPop = 0;
+  for (const pr of fx.pulseRings) pr.age += d;
+  fx.pulseRings = fx.pulseRings.filter(pr => pr.age < pr.ttl);
+  // 高倍率环境粒子：连击越高画面越活
+  if (fx.multSeen >= 3) { fx.ambientAcc += d * (fx.multSeen - 2) * 26;
+    while (fx.ambientAcc >= 1) { fx.ambientAcc -= 1;
+      spawn(fx, 1, CX + (fx.rng() - 0.5) * 340, CY + (fx.rng() - 0.5) * 220,
+        { speed: 26, life: 1.1, size: 2.2, dir: -Math.PI / 2, spread: 0.8, color: GREENS.trackHot }); } }
   fx.hitstopMs = Math.max(0, fx.hitstopMs - d * 1000);
   for (const p of fx.particles) {
     p.age += d;
@@ -188,6 +209,13 @@ export function renderFrame(ctx, g, opts = {}) {
     fillRect(s.x + sh.x * s.z * 0.5, (s.y + drift) % H + sh.y * s.z * 0.5, sz, sz);
   }
   ctx.globalAlpha = 1;
+  // 高倍率背景脉冲：连击越高空间越沸腾
+  if (mult >= 3) for (let i = 0; i < 2; i++) {
+    const ph = (t * 0.9 + i * 0.5) % 1;
+    ctx.globalAlpha = (1 - ph) * 0.22; ctx.strokeStyle = GREENS.trackHot; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 60 + ph * 300, 0, TAU); stroke();
+  }
+  ctx.globalAlpha = 1;
 
   // 四轨道引导光轨（流动虚线，从深处指向核心）
   for (let ti = 0; ti < TRACKS.length; ti++) {
@@ -225,7 +253,8 @@ export function renderFrame(ctx, g, opts = {}) {
     const x = p.x + sh.x, y = p.y + sh.y;
     const dir = dirOf(b.angle);
     // 硬边拖尾：三段收束菱形分面（光矢6档），不用半透明柔尾
-    const tailLen = 30 + (1 - b.dist) * 78;
+    const nearK = Math.max(0, 1 - b.dist / 0.3); // 贴近压迫系数
+    const tailLen = 30 + (1 - b.dist) * 78 + nearK * nearK * 70; // 逼近拖尾拉长
     for (let seg = 0; seg < 3; seg++) {
       const k0 = seg / 3, k1 = (seg + 1) / 3;
       const w0 = p.r * (0.72 - k0 * 0.5), w1 = p.r * (0.72 - k1 * 0.5);
@@ -252,6 +281,14 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[5];
     ctx.beginPath(); ctx.arc(x - p.r * 0.18, y - p.r * 0.2, Math.max(1.2, p.r * 0.3), 0, TAU); fill();
+    if (nearK > 0) { // 逼近预警脉冲 + 亮度提升
+      const wp = 0.6 + 0.4 * Math.sin(t * 26);
+      ctx.globalAlpha = nearK * 0.5 * wp; ctx.strokeStyle = BOLT_SHADES[5]; ctx.lineWidth = 2 + nearK * 3;
+      ctx.beginPath(); ctx.arc(x, y, p.r * (1.5 + nearK * 0.7), 0, TAU); stroke();
+      ctx.globalAlpha = nearK * 0.35; ctx.fillStyle = BOLT_SHADES[5];
+      ctx.beginPath(); ctx.arc(x, y, p.r * 1.15, 0, TAU); fill();
+      ctx.globalAlpha = 1;
+    }
     if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线
       ctx.strokeStyle = '#021a07'; ctx.lineWidth = Math.max(1.4, p.r * 0.16);
       ctx.beginPath();
@@ -269,12 +306,14 @@ export function renderFrame(ctx, g, opts = {}) {
     const x0 = cx + dir.x * (SHIELD_R - 6), y0 = cy + dir.y * (SHIELD_R - 6);
     const len = 90 + k * 300;
     const x1 = cx + dir.x * (SHIELD_R + len), y1 = cy + dir.y * (SHIELD_R + len);
-    ctx.globalAlpha = (1 - k) * 0.35; ctx.strokeStyle = GREENS.glow; ctx.lineWidth = 17;
+    ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = GREENS.glow; ctx.lineWidth = 32;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); stroke();
-    ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = GREENS.beam; ctx.lineWidth = 5 + (bm.kills || 0) * 2;
+    ctx.globalAlpha = (1 - k) * 0.65; ctx.strokeStyle = GREENS.trackHot; ctx.lineWidth = 15;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); stroke();
+    ctx.globalAlpha = (1 - k) * 0.95; ctx.strokeStyle = GREENS.beam; ctx.lineWidth = 7 + (bm.kills || 0) * 3;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); stroke();
     ctx.globalAlpha = 1 - k; ctx.fillStyle = GREENS.boltCore;
-    ctx.beginPath(); ctx.arc(x1, y1, 7 * (1 - k) + 2, 0, TAU); fill();
+    ctx.beginPath(); ctx.arc(x1, y1, 11 * (1 - k) + 3, 0, TAU); fill();
   }
   ctx.globalAlpha = 1;
 
@@ -287,20 +326,31 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.closePath(); stroke();
   }
   ctx.globalAlpha = 1;
+  // 音阶视觉脉冲环：完美点一圈圈扩散
+  if (fx) for (const pr of fx.pulseRings) {
+    const k = pr.age / pr.ttl;
+    ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = BOLT_SHADES[4]; ctx.lineWidth = 4 * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(pr.x + sh.x, pr.y + sh.y, 10 + k * 74, 0, TAU); stroke();
+    ctx.globalAlpha = (1 - k) * 0.4; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(pr.x + sh.x, pr.y + sh.y, 4 + k * 46, 0, TAU); stroke();
+  }
+  ctx.globalAlpha = 1;
   // 震波/受击冲击环
   if (fx) for (const r of fx.ringsFx) {
     const k = r.age / r.ttl;
     const rad = CORE_R + k * (r.kind === 'limit' ? 330 : 240);
     ctx.globalAlpha = (1 - k) * 0.85;
     ctx.strokeStyle = r.kind === 'hit' ? GREENS.bolt : GREENS.trackHot;
-    ctx.lineWidth = (r.kind === 'limit' ? 8 : 5) * (1 - k) + 1;
+    ctx.lineWidth = (r.kind === 'limit' ? 15 : 8) * (1 - k) + 1.5;
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); stroke();
+    ctx.globalAlpha = (1 - k) * 0.45; ctx.lineWidth = (r.kind === 'limit' ? 6 : 3) * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(4, rad - 22), 0, TAU); stroke();
   }
   ctx.globalAlpha = 1;
 
   // 弧盾：绕核心转动、有厚度、倍率形态化、后坐内缩
   const recoil = fx ? fx.recoil : 0;
-  const arcR = (SHIELD_R - recoil * 9) * (1 + Math.sin(t * 3) * 0.006);
+  const arcR = (SHIELD_R - recoil * 15) * (1 + Math.sin(t * 3) * 0.006);
   const mid = -Math.PI / 2 + shield * Math.PI / 180;
   const span = 0.64; // ±36.7°，与偏折窗呼应
   if (fx) { fx.shieldHist.push(shield); if (fx.shieldHist.length > 7) fx.shieldHist.shift(); }
@@ -320,6 +370,11 @@ export function renderFrame(ctx, g, opts = {}) {
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
   ctx.strokeStyle = GREENS.arc; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
+  if (fx && fx.arcFlash > 0.03) { // 打击闪白：整弧一瞬间烧白
+    ctx.globalAlpha = fx.arcFlash; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
+    ctx.globalAlpha = 1;
+  }
   // 弧心完美区高亮（14° 窗）
   ctx.strokeStyle = GREENS.bolt; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - 0.245, mid + 0.245); stroke();
@@ -406,11 +461,22 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.globalAlpha = 1;
   }
 
-  // HUD
+  // 受击暗角收缩：四边压暗向中心收
+  if (fx && fx.vignette > 0.03) {
+    const vg = fx.vignette, depth = 26 + vg * 64;
+    ctx.globalAlpha = vg * 0.82; ctx.fillStyle = '#000000';
+    fillRect(0, 0, W, depth); fillRect(0, H - depth, W, depth);
+    fillRect(0, 0, depth * 0.8, H); fillRect(W - depth * 0.8, 0, depth * 0.8, H);
+    ctx.globalAlpha = 1;
+  }
+  // HUD（倍率跳动放大）
+  const pop = fx ? fx.multPop : 0;
   ctx.fillStyle = GREENS.hud; ctx.textAlign = 'left'; ctx.font = 'bold 21px sans-serif';
   text('SCORE ' + (g.score || 0), 14, 28);
-  ctx.textAlign = 'right';
-  text('x' + mult + '  ' + Math.max(0, Math.ceil(60 - t)) + 's', W - 14, 28);
+  ctx.textAlign = 'right'; ctx.font = 'bold ' + Math.round(21 + pop * 16) + 'px sans-serif';
+  if (pop > 0.05) ctx.fillStyle = '#ffffff';
+  text('x' + mult + '  ' + Math.max(0, Math.ceil(60 - t)) + 's', W - 14, 28 + pop * 6);
+  ctx.fillStyle = GREENS.hud;
   ctx.textAlign = 'center'; ctx.font = '16px sans-serif'; ctx.fillStyle = GREENS.faint;
   if (opts.eventLabel) text(opts.eventLabel, W / 2, 52);
   if (opts.msg) {
