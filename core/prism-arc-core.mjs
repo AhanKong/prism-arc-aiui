@@ -18,7 +18,37 @@ export function rollTraits(rng,t){
 }
 // 前10秒钩子编排：首矢偏置24°(正视=边缘偏折)->第二矢正中完美->反杀同轨第三矢->连挡升x2
 export const BOLT_SPEED_SCALE = 1.5; // v1.3.3 光线加速1.5倍
-export const JUDGE_BAND = 0.16; // 速度提升后判定带同步加宽，保持反应时间可玩
+// 像素判定几何（判定与渲染共用同一套坐标，v1.3.6）：核心+护盾收小腾空间，
+// 光矢尖端像素到达弧盾外缘像素的那一帧判定，不提前、不滞后、无逼近提示。
+export const SCREEN_W = 480, SCREEN_H = 352;
+export const CORE_CX = 240, CORE_CY = 256;      // 核心中心像素
+export const CORE_R_PX = 13;                    // 核心半径（再收小）
+export const SHIELD_R_PX = 40;                  // 弧盾中心线半径（收回，给界面腾空间）
+export const SHIELD_BAND_PX = 12;               // 弧盾带宽：所有弧层都画在 40±6 内
+export const SHIELD_CONTACT_R = SHIELD_R_PX + SHIELD_BAND_PX / 2; // 46 弧盾外缘像素
+export const HP_RING_R_PX = 29;                 // 护盾格环半径（靠线宽/间隔看清，不靠大半径）
+export const BOLT_REACH_PX = 410;
+export function boltRadiusPx(dist, kind = 'normal', small = false) {
+  const d = Math.max(0, Math.min(1, dist)), grow = Math.pow(1 - d, 2);
+  const r = (kind === 'heavy' ? 4 : 2.5) + grow * (kind === 'heavy' ? 15 : 10);
+  return small ? r * 0.65 : r;
+}
+// 光矢像素几何：中心距核心 reach、半径 r、尖端距核心 tipReach（尖端朝核心）
+export function boltGeometry(angleDeg, dist, kind = 'normal', small = false) {
+  const d = Math.max(0, Math.min(1, dist));
+  const reach = SHIELD_R_PX + Math.pow(d, 1.2) * BOLT_REACH_PX;
+  const r = boltRadiusPx(d, kind, small);
+  const a = angleDeg * Math.PI / 180, dir = { x: Math.sin(a), y: -Math.cos(a) };
+  const tipReach = reach - r * 1.25;
+  return { reach, r, tipReach, dir,
+    x: CORE_CX + dir.x * reach, y: CORE_CY + dir.y * reach,
+    tipX: CORE_CX + dir.x * tipReach, tipY: CORE_CY + dir.y * tipReach };
+}
+export const boltTipReach = (dist, kind = 'normal', small = false) => boltGeometry(0, dist, kind, small).tipReach;
+// 尖端刚碰到弧盾外缘时的 dist（普通矢约0.08）：仅作兼容/说明，判定直接比像素
+export const JUDGE_BAND = (() => { let lo = 0, hi = 1;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2;
+    if (boltTipReach(m) > SHIELD_CONTACT_R) hi = m; else lo = m; } return (lo + hi) / 2; })();
 export const HOOK_SCRIPT = [
   { at: 1.2, track: 2, angle: 24, dist: 0.90, speed: 0.36 },
   { at: 3.2, track: 2, dist: 0.95, speed: 0.33 },
@@ -114,7 +144,7 @@ export function tick(g, dt, input = {}) {
     if (g.t >= ev.at && !g.firedEvents.includes(ev.at)) {
       g.firedEvents.push(ev.at);
       if (ev.type === 'heavy') spawnBolt(g, Math.floor(g.rng() * TRACK_ANGLES.length), 'heavy');
-      if (ev.type === 'pincer') { const tr = Math.floor(g.rng() * 2); spawnBolt(g, tr); spawnBolt(g, TRACK_ANGLES.length - 1 - tr); }
+      if (ev.type === 'pincer') { const tr = Math.floor(g.rng() * 2); spawnBolt(g, tr); spawnBolt(g, TRACK_ANGLES.length - 1 - tr, 'normal', { dist: 1.22 }); }
       if (ev.type === 'overload') g.overloadUntil = g.t + OVERLOAD_SECONDS;
       g.events.push({ type: ev.type === 'overload' ? 'overload' : 'event', label: ev.label });
     }
@@ -133,7 +163,7 @@ export function tick(g, dt, input = {}) {
     const track = Math.floor(g.rng() * TRACK_ANGLES.length);
     spawnBolt(g, track, g.t > 20 && g.rng() < 0.1 ? 'heavy' : 'normal', { traits: rollTraits(g.rng, g.t) });
     if (g.rng() < p.doubleChance) { // 双侧夹袭：对侧轨道同来一发
-      spawnBolt(g, TRACK_ANGLES.length - 1 - track, 'normal', { traits: rollTraits(g.rng, g.t) });
+      spawnBolt(g, TRACK_ANGLES.length - 1 - track, 'normal', { dist: 1.22, traits: rollTraits(g.rng, g.t) });
       g.events.push({ type: 'pincer' });
     }
   }
@@ -167,12 +197,13 @@ export function tick(g, dt, input = {}) {
       survivors.push(b); continue;
     }
     b.dist -= b.speed * dt;
-    if (b.dist > JUDGE_BAND) { survivors.push(b); continue; }
+    // 像素判定：尖端像素未到弧盾外缘像素（46px）不判；到达当帧按角度窗口判
+    if (boltTipReach(b.dist, b.kind, b.small) > SHIELD_CONTACT_R) { survivors.push(b); continue; }
     const off = Math.abs(g.shieldAngle - b.angle);
     if (off <= (g.variant?.perfect ?? PERFECT_WINDOW_DEG)) {
       // 完美偏斜：反击光束贯穿同轨道后续光矢
       g.streak++; g.multiplier = Math.min(4, 1 + Math.floor(g.streak / (g.variant?.multEvery || 4)));
-      const lateBonus = b.dist < 0.05 ? 2 : 1; // 贴身晚偏斜加倍
+      const lateBonus = boltTipReach(b.dist, b.kind, b.small) <= SHIELD_R_PX ? 2 : 1; // 尖端压进弧盾中心线=贴身晚偏斜加倍
       const gained = 100 * g.multiplier * lateBonus;
       g.score += gained; g.stats.perfect++;
       // 反击光束贯穿同轨道后续光矢，上限 2 发（全清会抽掉压力，待真机调参）
@@ -210,11 +241,9 @@ export function tick(g, dt, input = {}) {
         g.score += gained; g.stats.deflect++;
         g.events.push({ type: 'deflect', track: b.track, gained });
       }
-    } else if (b.dist <= 0) {
+    } else { // 尖端已碰弧盾外缘但角度不在弧宽内：看着漏就是漏，当帧判漏
       hitCore(g, 'bolt');
       g.events.push({ type: 'miss', track: b.track });
-    } else {
-      survivors.push(b); // 还在判定带内，等玩家转到位
     }
   }
   g.bolts = survivors.filter(b => !b.dead).concat(spawned).slice(0, MAX_BOLTS + 2);
@@ -283,13 +312,13 @@ export function settlement(g, prevBest = 0) {
 // ---- Step4: 反馈映射（单绿闪烁+震动，API缺失时页面层降级为纯闪烁）----
 export function feedbackForEvent(ev) {
   switch (ev.type) {
-    case 'perfect': return { flashMs: 90, flashLevel: 3, vibrateMs: 30, hitstopMs: 40 };
-    case 'deflect': return { flashMs: 50, flashLevel: 1, vibrateMs: 15, hitstopMs: 0 };
-    case 'split': case 'lag': case 'bounce': return { flashMs: 70, flashLevel: 2, vibrateMs: 25, hitstopMs: 0 };
-    case 'crack': return { flashMs: 60, flashLevel: 2, vibrateMs: 20, hitstopMs: 0 };
-    case 'shockwave': return { flashMs: ev.limit ? 160 : 110, flashLevel: 3, vibrateMs: ev.limit ? 80 : 50, hitstopMs: 55 };
+    case 'perfect': return { flashMs: 40, flashLevel: 1, vibrateMs: 30, hitstopMs: 40 };
+    case 'deflect': return { flashMs: 30, flashLevel: 0, vibrateMs: 15, hitstopMs: 0 };
+    case 'split': case 'lag': case 'bounce': return { flashMs: 40, flashLevel: 1, vibrateMs: 25, hitstopMs: 0 };
+    case 'crack': return { flashMs: 40, flashLevel: 1, vibrateMs: 20, hitstopMs: 0 };
+    case 'shockwave': return { flashMs: ev.limit ? 70 : 50, flashLevel: 1, vibrateMs: ev.limit ? 80 : 50, hitstopMs: 55 };
     case 'miss': return { flashMs: 140, flashLevel: 0, vibrateMs: 100, hitstopMs: 0 };
-    case 'overload': return { flashMs: 200, flashLevel: 3, vibrateMs: 60, hitstopMs: 0 };
+    case 'overload': return { flashMs: 80, flashLevel: 1, vibrateMs: 60, hitstopMs: 0 };
     default: return { flashMs: 0, flashLevel: 0, vibrateMs: 0, hitstopMs: 0 };
   }
 }
