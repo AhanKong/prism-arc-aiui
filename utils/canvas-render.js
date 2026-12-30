@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.6-calm）
-// v1.3.6：降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4-retention）
+// v1.4：留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -19,7 +19,7 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.3.6-calm';
+export const VERSION = 'v1.4-retention';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -48,6 +48,8 @@ const GREENS = {
   hud: '#3dff6e', beam: '#eaffef',
 };
 export const TRACKS_RENDER = [-66, -33, 0, 33, 66];
+export const SCENERY_MAX_ALPHA = 0.55; // 风景明度封顶:只用BG_SHADES暗档,不抢光矢与白区
+export const SCENERY_PARALLAX_PX = 4;  // 动态视差限速:最大漂移4px,不跟随转头防晕
 
 // ---------- 特效状态：粒子池 / 光束 / 震屏 / 闪光 / 顿帧 ----------
 export function createFx(seed = 12345) {
@@ -167,7 +169,7 @@ export function shakeOffset(fx) {
 // 星尘景深层（确定性伪随机，三层明度/漂移）
 const STARS = (() => {
   let a = 987654321; const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return Array.from({ length: 104 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
+  return Array.from({ length: 84 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
 })();
 
 // 渲染一帧。opts: {msg,sub,flash,eventLabel,diag,fx}
@@ -202,6 +204,39 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.lineTo(cx + d0.x * 520, cy + d0.y * 520); ctx.lineTo(cx + d1.x * 520, cy + d1.y * 520);
     ctx.closePath(); fill();
   }
+  // 风景美化（v1.4）：单绿明度分层剪影与地图绑定，暗档封顶不抢判定，视差限速不闪
+  const scenery = g.map?.scenery || 'well';
+  const par = Math.sin(t * 0.12) * SCENERY_PARALLAX_PX; // 慢漂移，不跟随转头
+  ctx.globalAlpha = SCENERY_MAX_ALPHA;
+  if (scenery === 'well') { // 棱镜井：井壁同心环 + 井口星空带
+    ctx.strokeStyle = BG_SHADES[2]; ctx.lineWidth = 10;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(cx, cy, 120 + i * 74, Math.PI * 1.08, Math.PI * 1.92); stroke(); }
+    ctx.fillStyle = BG_SHADES[2];
+    for (let i = 0; i < 5; i++) fillRect(40 + i * 96 + par, 44 + (i % 2) * 16, 34, 3);
+  } else if (scenery === 'cliff') { // 断崖风廊：两侧山峦剪影 + 云海横带
+    ctx.fillStyle = BG_SHADES[2];
+    for (const side of [0, 1]) {
+      ctx.beginPath();
+      const bx = side ? W : 0, sgn = side ? -1 : 1;
+      ctx.moveTo(bx, H); ctx.lineTo(bx, 120);
+      ctx.lineTo(bx + sgn * (54 + par), 190); ctx.lineTo(bx + sgn * 30, 250);
+      ctx.lineTo(bx + sgn * (72 - par), 310); ctx.lineTo(bx + sgn * 44, H);
+      ctx.closePath(); fill();
+    }
+    ctx.fillStyle = BG_SHADES[1];
+    for (let i = 0; i < 4; i++) fillRect(((i * 150 + t * 3) % (W + 160)) - 80, 66 + i * 34, 110, 7); // 云海慢流
+  } else { // 星尘回廊：极光缎带 + 回廊拱门剪影
+    ctx.strokeStyle = BG_SHADES[2]; ctx.lineWidth = 13;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 60)
+        ctx.lineTo(x, 40 + i * 30 + Math.sin(x * 0.012 + t * 0.25 + i * 1.7) * 13);
+      stroke();
+    }
+    ctx.strokeStyle = BG_SHADES[1]; ctx.lineWidth = 9;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(cx, cy + 130, 150 + i * 66, Math.PI * 1.12, Math.PI * 1.88); stroke(); }
+  }
+  ctx.globalAlpha = 1;
   // 星尘景深（近层亮且漂移快，远层暗）
   for (const s of STARS) {
     const drift = (t * 6 * s.z) % 24;
@@ -426,12 +461,26 @@ export function renderFrame(ctx, g, opts = {}) {
   ctx.fillStyle = BOLT_SHADES[5];
   ctx.beginPath(); ctx.arc(kx - kr * 0.2, ky - kr * 0.34, kr * 0.16, 0, TAU); fill();
   // 护盾格：核心下方三段弧，亮=存活
-  for (let i = 0; i < 3; i++) { // 护盾格甜点位:大半径粗线宽宽间隔,格数一眼可辨
-    const a0 = Math.PI * 0.30 + i * 0.46;
+  const maxHp = g.maxHp ?? 3;
+  for (let i = 0; i < maxHp; i++) { // 护盾格靠线宽/间隔看清,格数随核心构筑
+    const a0 = Math.PI * 0.30 + i * (1.38 / maxHp);
     ctx.strokeStyle = i < (g.hp ?? 3) ? '#baffc9' : '#0a2e14';
     ctx.lineWidth = HP_LINE_W;
-    ctx.beginPath(); ctx.arc(kx, ky, HP_RING_R, a0, a0 + 0.34); stroke();
+    ctx.beginPath(); ctx.arc(kx, ky, HP_RING_R, a0, a0 + 1.38 / maxHp - 0.12); stroke();
   }
+  // 核心构筑形态：铁壁厚环/猎核尖刺/震潮波纹环/炽倍亮环（不越弧盾接触外缘）
+  const coreId = g.core?.id || 'ironwall';
+  if (coreId === 'ironwall') { ctx.strokeStyle = CORE_SHADES[3]; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(kx, ky, kr * 1.62, 0, TAU); stroke(); }
+  else if (coreId === 'hunter') { ctx.strokeStyle = CORE_SHADES[6]; ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) { const a = rot * 1.6 + i * Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(kx + Math.cos(a) * kr * 1.3, ky + Math.sin(a) * kr * 1.3);
+      ctx.lineTo(kx + Math.cos(a) * kr * 1.85, ky + Math.sin(a) * kr * 1.85); stroke(); } }
+  else if (coreId === 'tide') { ctx.strokeStyle = CORE_SHADES[4]; ctx.lineWidth = 2.5;
+    for (let i = 0; i < 2; i++) { const rr = kr * (1.55 + i * 0.34) + Math.sin(t * 3 + i) * 1.6;
+      ctx.beginPath(); ctx.arc(kx, ky, rr, 0, TAU); stroke(); } }
+  else if (coreId === 'blaze') { ctx.strokeStyle = CORE_SHADES[7]; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(kx, ky, kr * 1.7, rot, rot + TAU * 0.78); stroke(); }
   if (hit > 0.05) { // 受击高亮闪（单绿等效红闪）
     ctx.globalAlpha = hit * 0.25; ctx.fillStyle = GREENS.bolt;
     ctx.beginPath(); ctx.arc(kx, ky, kr * 1.25, 0, TAU); fill();
@@ -479,6 +528,16 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.fillStyle = GREENS.hud; ctx.font = 'bold '+(opts.msg.length>18?21:30)+'px sans-serif';
     text(opts.msg, W / 2, 104);
     if (opts.sub) { ctx.font = (opts.sub.length>30?14:17)+'px sans-serif'; text(opts.sub, W / 2, 132); }
+  }
+  if (opts.mapLabel) { ctx.textAlign = 'center'; ctx.font = '14px sans-serif'; ctx.fillStyle = GREENS.faint;
+    text(opts.mapLabel, W / 2, 52); }
+  if (opts.lines && opts.lines.length) { // 结算钩子分行(页面层按at时序传入已到行)
+    ctx.textAlign = 'center';
+    opts.lines.forEach((ln, i) => {
+      ctx.fillStyle = ln.ceremony ? BOLT_SHADES[5] : GREENS.hud;
+      ctx.font = (ln.ceremony || i === 0 ? 'bold ' : '') + (i === 0 ? 27 : 18) + 'px sans-serif';
+      text(ln.text, W / 2, 92 + i * 30);
+    });
   }
   ctx.font = '13px sans-serif'; ctx.fillStyle = GREENS.faint;
   text(opts.diag || VERSION, W / 2, H - 4);
