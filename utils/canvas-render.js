@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.1-core-lower）
-// v1.4.1：核心+护盾+弧盾再下移至81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.2-arc-fix）
+// v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -10,7 +10,8 @@ import { boltGeometry, effectiveWindows, SCREEN_W, SCREEN_H, CORE_CX, CORE_CY,
 export const W = SCREEN_W, H = SCREEN_H;
 export const CX = CORE_CX, CY = CORE_CY;  // 核心下部：光矢只从上/两侧来，上方留纵深
 export const CORE_R = CORE_R_PX, SHIELD_R = SHIELD_R_PX; // 核心+护盾收小，给光矢与界面腾空间
-export const HP_RING_R = HP_RING_R_PX, HP_LINE_W = 8, SHIELD_LINE_W = 8, PERFECT_LINE_W = 9; // 护盾格靠线宽/间隔/亮度看清
+export const HP_RING_R = HP_RING_R_PX, HP_LINE_W = 7, SHIELD_LINE_W = 5, PERFECT_LINE_W = 6; // v1.4.2弧比例:带宽8内主线5/完美区6清晰不喧宾夺主
+export const ARC_FORM_SCALE = [1, 1, 1, 1]; // 倍率x1-x4弧半径放大系数恒1:形态靠残影/中心线/端帽,不放大
 export const BOLT_REACH = BOLT_REACH_PX;  // 光矢出生更远更靠边缘，飞来路径更长
 export { SHIELD_CONTACT_R };
 export const MAX_FLASH_ALPHA = 0.15;      // 全屏闪上限：降闪不刺眼，单绿久看不累
@@ -19,7 +20,7 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.1-core-lower';
+export const VERSION = 'v1.4.2-arc-fix';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -185,7 +186,7 @@ export function renderFrame(ctx, g, opts = {}) {
   const fx = opts.fx || null;
   const sh = shakeOffset(fx);
   const cx = CX + sh.x, cy = Math.min(CY + 2, CY + sh.y); // 震屏向下钳制：下沿不裁切不压diag
-  const breathe = 1 + Math.sin(t * 2.4) * 0.045 + (mult - 1) * 0.03;
+  const breathe = 1 + Math.sin(t * 2.4) * 0.03 + (mult - 1) * 0.015; // 核心呼吸/倍率放大收敛,不与弧抢比例
 
   // 背景 + 微星云明度层
   ctx.globalAlpha = 1; ctx.fillStyle = BG_SHADES[0]; fillRect(0, 0, W, H);
@@ -374,17 +375,17 @@ export function renderFrame(ctx, g, opts = {}) {
 
   // 弧盾：绕核心转动、有厚度、倍率形态化、后坐内缩
   const recoil = fx ? fx.recoil : 0;
-  const arcR = SHIELD_R; // 弧盾半径恒定40px与像素判定严格对齐，后坐只表现在闪光衰减不移半径
+  const arcR = SHIELD_R * ARC_FORM_SCALE[Math.min(3, mult - 1)]; // 弧半径恒36px=判定,倍率/后坐都不放大不移半径
   const mid = -Math.PI / 2 + shield * Math.PI / 180;
   const span = effectiveWindows(g).deflect * Math.PI / 180; // 弧宽像素=普通偏折窗口，过载/变体同步
   if (fx) { fx.shieldHist.push(shield); if (fx.shieldHist.length > 7) fx.shieldHist.shift(); }
   // 弧尾残影（倍率越高越长）
   if (fx && mult >= 2) {
-    const ghosts = Math.min(fx.shieldHist.length - 1, mult + 2);
+    const ghosts = Math.min(fx.shieldHist.length - 1, mult); // x2起1道残影起,递增克制
     for (let i = 1; i <= ghosts; i++) {
       const ga = -Math.PI / 2 + fx.shieldHist[fx.shieldHist.length - 1 - i] * Math.PI / 180;
-      ctx.globalAlpha = 0.15 - i * 0.03; ctx.strokeStyle = GREENS.arc;
-      ctx.lineWidth = 7;
+      ctx.globalAlpha = 0.12 - i * 0.025; ctx.strokeStyle = GREENS.arc;
+      ctx.lineWidth = 4; // 残影细于主弧,不叠成粗弧
       ctx.beginPath(); ctx.arc(cx, cy, arcR, ga - span, ga + span); stroke();
     }
   }
@@ -413,18 +414,18 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.beginPath();ctx.arc(cx,cy,arcR,mid-span*0.92,mid+span*0.92);stroke();ctx.globalAlpha=1;} // 双生弧同半径叠线,不越接触外缘
   if(vid==='core-ring'){ctx.strokeStyle=GREENS.trackHot;ctx.lineWidth=3;
     for(let i=0;i<16;i++){const a0=t*0.9+i*TAU/16;
-      ctx.beginPath();ctx.arc(cx,cy,HP_RING_R+6,a0,a0+0.22);stroke();}}
-  if (mult >= 3) { // 双线呼吸
-    ctx.globalAlpha = 0.75; ctx.strokeStyle = GREENS.arc; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span * 0.92, mid + span * 0.92); stroke(); // 双线同半径,不越接触外缘
+      ctx.beginPath();ctx.arc(cx,cy,CORE_R+10,a0,a0+0.22);stroke();}}
+  if (mult >= 3) { // x3中心亮线:同半径同带宽内,不放大弧
+    ctx.globalAlpha = 0.8; ctx.strokeStyle = GREENS.bolt; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span * 0.92, mid + span * 0.92); stroke();
     ctx.globalAlpha = 1;
   }
-  if (mult >= 4) { // 核心虚线环
-    ctx.strokeStyle = GREENS.trackHot; ctx.lineWidth = 2.5;
-    for (let i = 0; i < 16; i++) {
-      const a0 = t * 0.9 + i * TAU / 16;
-      ctx.beginPath(); ctx.arc(cx, cy, CORE_R + 9, a0, a0 + 0.22); stroke();
-    }
+  if (mult >= 4) { // x4弧端帽刻度:只在弧带36±4内,不外扩不盖核心
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+    for (const sgn of [-1, 1]) { const a = mid + sgn * span;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (arcR - 4), cy + Math.sin(a) * (arcR - 4));
+      ctx.lineTo(cx + Math.cos(a) * SHIELD_CONTACT_R, cy + Math.sin(a) * SHIELD_CONTACT_R); stroke(); }
   }
 
   // 核心：多层光晕 + 体积球 + 内芯高亮 + 护盾格环绕 + 受击抖闪

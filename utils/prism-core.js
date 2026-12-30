@@ -20,14 +20,14 @@ export function rollTraits(rng,t,bias=null){
 // 前10秒钩子编排：首矢偏置24°(正视=边缘偏折)->第二矢正中完美->反杀同轨第三矢->连挡升x2
 export const BOLT_SPEED_SCALE = 1.5; // v1.3.3 光线加速1.5倍
 // 像素判定几何（判定与渲染共用同一套坐标，v1.3.6）：核心+护盾收小腾空间，
-// 光矢尖端像素到达弧盾外缘像素的那一帧判定，不提前、不滞后、无逼近提示。
+// 光矢尖端像素到达弧盾外缘像素(40px)的那一帧判定，不提前、不滞后、无逼近提示。
 export const SCREEN_W = 480, SCREEN_H = 352;
 export const CORE_CX = 240, CORE_CY = 286;      // 核心中心像素（v1.4.1再下移至画面81.3%，上方全给光矢）
 export const CORE_R_PX = 13;                    // 核心半径（再收小）
-export const SHIELD_R_PX = 40;                  // 弧盾中心线半径（收回，给界面腾空间）
-export const SHIELD_BAND_PX = 12;               // 弧盾带宽：所有弧层都画在 40±6 内
-export const SHIELD_CONTACT_R = SHIELD_R_PX + SHIELD_BAND_PX / 2; // 46 弧盾外缘像素
-export const HP_RING_R_PX = 29;                 // 护盾格环半径（靠线宽/间隔看清，不靠大半径）
+export const SHIELD_R_PX = 36;                  // 弧盾中心线半径（v1.4.2贴合护盾环外侧，核心13/护盾环27）
+export const SHIELD_BAND_PX = 8;                // 弧盾带宽：所有弧层都画在 36±4 内（旧12对13px核心过粗）
+export const SHIELD_CONTACT_R = SHIELD_R_PX + SHIELD_BAND_PX / 2; // 40 弧盾外缘像素=像素判定
+export const HP_RING_R_PX = 27;                 // 护盾格环半径（外缘30.5，弧内缘32，间隙1.5贴合不重叠）
 export const BOLT_REACH_PX = 410;
 export function boltRadiusPx(dist, kind = 'normal', small = false) {
   const d = Math.max(0, Math.min(1, dist)), grow = Math.pow(1 - d, 2);
@@ -253,7 +253,7 @@ export function tick(g, dt, input = {}) {
       survivors.push(b); continue;
     }
     b.dist -= b.speed * dt;
-    // 像素判定：尖端像素未到弧盾外缘像素（46px）不判；到达当帧按角度窗口判
+    // 像素判定：尖端像素未到弧盾外缘像素（40px）不判；到达当帧按角度窗口判
     if (boltTipReach(b.dist, b.kind, b.small) > SHIELD_CONTACT_R) { survivors.push(b); continue; }
     const off = Math.abs(g.shieldAngle - b.angle);
     if (off <= (g.variant?.perfect ?? PERFECT_WINDOW_DEG)) {
@@ -333,7 +333,7 @@ export const OVERLOAD_SECONDS = 6;
 export function effectiveWindows(g) {
   const over = g.overloadUntil !== undefined && g.t < g.overloadUntil;
   const v=g.variant||SHIELD_VARIANTS[0];
-  return { deflect: over ? v.deflect+14 : v.deflect, counterCap: over ? v.counterCap+1 : v.counterCap, overload: over };
+  return { deflect: over ? v.deflect+8 : v.deflect, counterCap: over ? v.counterCap+1 : v.counterCap, overload: over };
 }
 export function wavePhase(t) {
   if (t < 10) return '钩子';
