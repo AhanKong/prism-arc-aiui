@@ -3,7 +3,17 @@
 // 本模块只算规则，不碰传感器/渲染/音效；输入是已校准的 yaw 角与点头事件，
 // 触控兜底走同一入口。真机标定参数（增益/死区/阈值）由 calibration 注入。
 
-export const TRACK_ANGLES = [-54, -18, 18, 54]; // 四轨道相对正前方角度（度）
+export const TRACK_ANGLES = [-66, -33, 0, 33, 66]; // neon定版轨道角0/±33/±66（策划案四轨道扇面收至±66防转头疲劳）
+export const MAX_BOLTS = 6; // neon定版光矢上限
+// 前10秒钩子编排：首矢偏置24°(正视=边缘偏折)->第二矢正中完美->反杀同轨第三矢->连挡升x2
+export const HOOK_SCRIPT = [
+  { at: 0.8, track: 2, angle: 24, dist: 0.75, speed: 0.24 },
+  { at: 2.6, track: 2, dist: 0.85, speed: 0.22 },
+  { at: 3.4, track: 2, dist: 0.95, speed: 0.20 },
+  { at: 5.0, track: 1, dist: 0.70, speed: 0.25 },
+  { at: 6.4, track: 3, dist: 0.70, speed: 0.28 },
+  { at: 8.2, track: 0, dist: 0.80, speed: 0.24 },
+];
 export const PERFECT_WINDOW_DEG = 14;            // neon v2：弧心 14° 完美偏斜
 export const DEFLECT_WINDOW_DEG = 34;            // 普通偏折容错窗
 export const GAME_SECONDS = 60;
@@ -35,7 +45,7 @@ export function createGame({ seed = 1, calibration = {} } = {}) {
     rng: makeRng(seed),
     t: 0, score: 0, hp: MAX_HP, multiplier: 1, streak: 0,
     shieldAngle: 0, bolts: [], rings: [], nextBoltId: 1,
-    spawnTimer: 0, ringTimer: 18, over: false, overReason: null, firedEvents: [], overloadUntil: -1, lastNodT: -9,
+    spawnTimer: 0, ringTimer: 18, hookIdx: 0, over: false, overReason: null, firedEvents: [], overloadUntil: -1, lastNodT: -9,
     stats: { perfect: 0, deflect: 0, miss: 0, counterKills: 0, shockwaves: 0, limitShockwaves: 0 },
     events: [], // 本 tick 事件，供渲染/音效层消费（顿帧、音阶、后坐等）
   };
@@ -50,14 +60,16 @@ export function waveProfile(t) {
   return { interval: 0.7, speed: 0.34, doubleChance: 0.3 };
 }
 
-function spawnBolt(g, track, kind = 'normal') {
-  g.bolts.push({
-    id: g.nextBoltId++, track, angle: TRACK_ANGLES[track],
-    dist: 1, // 1=远处生成，0=贴核心
-    speed: waveProfile(g.t).speed * (kind === 'heavy' ? 0.55 : 1),
+function spawnBolt(g, track, kind = 'normal', opt = {}) {
+  if (g.bolts.filter(b => !b.dead).length >= MAX_BOLTS) return null;
+  const bolt = {
+    id: g.nextBoltId++, track, angle: opt.angle ?? TRACK_ANGLES[track],
+    dist: opt.dist ?? 1, // 1=远处生成，0=贴核心
+    speed: opt.speed ?? waveProfile(g.t).speed * (kind === 'heavy' ? 0.55 : 1),
     kind, // normal | heavy（慢速重矢，需两次偏折或一次完美）
     hp: kind === 'heavy' ? 2 : 1,
-  });
+  };
+  g.bolts.push(bolt); return bolt;
 }
 
 // input: { rawYawDeg } 或 { shieldAngle }（触控兜底直给）；{ nod:true } 点头震波
@@ -75,22 +87,27 @@ export function tick(g, dt, input = {}) {
   for (const ev of EVENT_SCHEDULE) {
     if (g.t >= ev.at && !g.firedEvents.includes(ev.at)) {
       g.firedEvents.push(ev.at);
-      if (ev.type === 'heavy') spawnBolt(g, Math.floor(g.rng() * 4), 'heavy');
-      if (ev.type === 'pincer') { const tr = Math.floor(g.rng() * 2); spawnBolt(g, tr); spawnBolt(g, 3 - tr); }
+      if (ev.type === 'heavy') spawnBolt(g, Math.floor(g.rng() * TRACK_ANGLES.length), 'heavy');
+      if (ev.type === 'pincer') { const tr = Math.floor(g.rng() * 2); spawnBolt(g, tr); spawnBolt(g, TRACK_ANGLES.length - 1 - tr); }
       if (ev.type === 'overload') g.overloadUntil = g.t + OVERLOAD_SECONDS;
       g.events.push({ type: ev.type === 'overload' ? 'overload' : 'event', label: ev.label });
     }
   }
 
-  // 生成光矢
+  // 前10秒钩子编排（确定性，不走随机）
+  if (g.t >= 10) g.hookIdx = HOOK_SCRIPT.length;
+  while (g.hookIdx < HOOK_SCRIPT.length && g.t >= HOOK_SCRIPT[g.hookIdx].at) {
+    const h = HOOK_SCRIPT[g.hookIdx++]; spawnBolt(g, h.track, 'normal', h);
+  }
+  // 生成光矢（10秒后随机，上限6支）
   g.spawnTimer -= dt;
-  if (g.spawnTimer <= 0) {
+  if (g.t >= 10 && g.spawnTimer <= 0) {
     const p = waveProfile(g.t);
     g.spawnTimer = p.interval * (0.85 + g.rng() * 0.3);
-    const track = Math.floor(g.rng() * 4);
+    const track = Math.floor(g.rng() * TRACK_ANGLES.length);
     spawnBolt(g, track, g.t > 20 && g.rng() < 0.1 ? 'heavy' : 'normal');
     if (g.rng() < p.doubleChance) { // 双侧夹袭：对侧轨道同来一发
-      spawnBolt(g, 3 - track);
+      spawnBolt(g, TRACK_ANGLES.length - 1 - track);
       g.events.push({ type: 'pincer' });
     }
   }
@@ -130,11 +147,11 @@ export function tick(g, dt, input = {}) {
       const behind = g.bolts
         .filter(o => o !== b && o.track === b.track && o.dist > b.dist && !o.dead)
         .sort((x, y) => x.dist - y.dist).slice(0, effectiveWindows(g).counterCap);
-      let kills = 0;
-      for (const o of behind) { o.dead = true; kills++; }
+      let kills = 0; const killDists = [];
+      for (const o of behind) { o.dead = true; kills++; killDists.push(o.dist); }
       g.stats.counterKills += kills;
       g.score += kills * 50 * g.multiplier;
-      g.events.push({ type: 'perfect', track: b.track, gained, kills, hitstopMs: 40, pitchStep: Math.min(8, g.streak) });
+      g.events.push({ type: 'perfect', track: b.track, gained, kills, killDists, hitstopMs: 40, pitchStep: Math.min(8, g.streak) });
     } else if (off <= effectiveWindows(g).deflect) {
       b.hp--;
       if (b.hp > 0) { b.dist = 0.45; survivors.push(b); g.events.push({ type: 'crack', track: b.track }); }

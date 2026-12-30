@@ -1,12 +1,1 @@
-{
-  "pages": [
-    "pages/home/home",
-    "pages/probe/probe",
-    "pages/game/game"
-  ],
-  "permissions": [],
-  "window": {
-    "navigationBarTitleText": "棱镜弧光",
-    "backgroundColor": "#000000"
-  }
-}
+{"pages":["pages/home/home","pages/canvas/canvas","pages/game/game","pages/probe/probe","pages/selfcheck/selfcheck"],"permissions":[],"window":{"backgroundColor":"#000000","navigationBarTitleText":"棱镜弧光"}}
