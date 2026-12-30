@@ -1,15 +1,15 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.0-core-fx）
-// 骨架按已过审策划案：核心悬浮视野正中，光矢四轨道射向核心，转头转弧盾迎击
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.1-core-low）
+// 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
 // 纯逻辑：只吃 ctx 接口，本地可记录回放成演示帧，测试可数绘制操作。
 // 特效状态（粒子池/震屏/光束/顿帧）由 createFx 持有，页面层每帧 feedEvents+updateFx。
 export const W = 480, H = 352;
-export const CX = 240, CY = 172;          // 核心中心（视野正中略上，HUD 在顶）
+export const CX = 240, CY = 238;          // 核心下移至画面68%处：光矢只从上/两侧来，上方留纵深
 export const CORE_R = 34, SHIELD_R = 82;  // 核心半径 / 弧盾轨道半径
 export const MAX_PARTICLES = 240;         // 粒子池上限（复用，不无限涨）
 export const MAX_DRAW_PARTICLES = 90;    // 单帧绘制粒子上限（控绘制量）
-export const VERSION = 'v1.3.0-core-fx';
+export const VERSION = 'v1.3.1-core-low';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -415,8 +415,8 @@ export function renderFrame(ctx, g, opts = {}) {
   if (opts.eventLabel) text(opts.eventLabel, W / 2, 52);
   if (opts.msg) {
     ctx.fillStyle = GREENS.hud; ctx.font = 'bold 30px sans-serif';
-    text(opts.msg, W / 2, 316);
-    if (opts.sub) { ctx.font = '17px sans-serif'; text(opts.sub, W / 2, 342); }
+    text(opts.msg, W / 2, 104);
+    if (opts.sub) { ctx.font = '17px sans-serif'; text(opts.sub, W / 2, 132); }
   }
   ctx.font = '13px sans-serif'; ctx.fillStyle = GREENS.faint;
   text(opts.diag || VERSION, W / 2, H - 4);
