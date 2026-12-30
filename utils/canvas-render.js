@@ -1,4 +1,4 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.4-fixed-trail）
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.5-light）
 // v1.4.4：光矢=菱形头+固定长度渐弱拖尾(恒定px不随距离/速度拉长,远处什么样打过来什么样),反杀是短脉冲不是整屏激光；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
@@ -20,7 +20,7 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.4-fixed-trail';
+export const VERSION = 'v1.4.5-light';
 // 光矢形态（v1.4.4定版）：菱形头 + 固定长度拖尾，有头有尾、不是激光束。
 // 头长/拖尾长全程恒定px，不随距离/速度/trait拉长或缩短，远处什么样打过来什么样。
 // 尖端仍对齐像素判定尖端；拖尾在头后硬边分3段、明度与宽度渐弱。
@@ -31,6 +31,9 @@ export const BOLT_HEAVY_LEN_PX = BOLT_HEAVY_HEAD_LEN_PX + BOLT_HEAVY_TRAIL_LEN_P
 export const BOLT_SMALL_LEN_PX = BOLT_SMALL_HEAD_LEN_PX + BOLT_SMALL_TRAIL_LEN_PX;
 export const BOLT_HALF_W_PX = 6, BOLT_HEAVY_HALF_W_PX = 9, BOLT_SMALL_HALF_W_PX = 4;
 export const BOLT_TRAIL_SEGMENTS = 3; // 拖尾硬边分段数
+export const BOLT_TRAIL_SHADES = ['#ffffff','#baffc9','#7dff9a']; // v1.4.5像光:拖尾高明度实光
+export const BOLT_TRAIL_ALPHAS = [1,0.92,0.75]; // 渐弱但不弱,固定长度不变
+export const BOLT_TRAIL_WIDTH_SCALE = [1.15,0.95,0.72]; // 宽度适中,光感强不激光整屏
 export const COUNTER_PULSE_LEN_PX = 92; // 反杀短脉冲固定长度:不是整屏激光
 export function boltShape(kind = 'normal', small = false) {
   if (small) return { len: BOLT_SMALL_LEN_PX, headLen: BOLT_SMALL_HEAD_LEN_PX, trailLen: BOLT_SMALL_TRAIL_LEN_PX, halfW: BOLT_SMALL_HALF_W_PX };
@@ -67,7 +70,8 @@ export const laneOf = angle => Math.sin(angle * Math.PI / 180) * 1.15;
 // neon定版硬边明度分面17档：核心8/光矢6/背景3，不靠柔光晕与半透明拖尾
 export const CORE_SHADES = ['#063d16','#0a5c22','#0f7a30','#17a844','#1fe055','#3dff6e','#7dff9a','#eaffef'];
 export const BOLT_SHADES = ['#0f7a30','#17a844','#2bff62','#7dff9a','#baffc9','#ffffff'];
-export const BG_SHADES = ['#010a03','#03240e','#063d16'];
+export const BG_SHADES = ['#063d16','#0a5c22','#12803a']; // v1.4.5删黑屏:背景最暗档也是可见绿,全程有内容不黑闪
+export const MIN_BG_BRIGHTNESS = 61; // BG_SHADES[0]绿色通道下限,测试断言无黑屏帧
 const GREENS = {
   bg0: BG_SHADES[0], nebula: BG_SHADES[2], glow: CORE_SHADES[1],
   track: '#0f7a30', trackHot: '#1fe055', star: '#2bff62', faint: '#12803a',
@@ -76,7 +80,7 @@ const GREENS = {
   hud: '#3dff6e', beam: '#eaffef',
 };
 export const TRACKS_RENDER = [-66, -33, 0, 33, 66];
-export const SCENERY_MAX_ALPHA = 0.55; // 风景明度封顶:只用BG_SHADES暗档,不抢光矢与白区
+export const SCENERY_MAX_ALPHA = 0.8; // 风景明度封顶:只用BG_SHADES暗档,不抢光矢与白区
 export const SCENERY_PARALLAX_PX = 4;  // 动态视差限速:最大漂移4px,不跟随转头防晕
 
 // ---------- 特效状态：粒子池 / 光束 / 震屏 / 闪光 / 顿帧 ----------
@@ -112,7 +116,7 @@ export function feedEvents(fx, events, g) {
     const px = CX + dir.x * SHIELD_R, py = CY + dir.y * SHIELD_R;
     if (ev.type === 'perfect') {
       fx.beams.push({ angle: ang, age: 0, ttl: 0.34, kills: ev.kills || 0 }); if (fx.beams.length > 4) fx.beams.shift();
-      fx.dimTrack = ev.track; fx.dimT = 0.34; // 反杀可读性：其余轨道变暗一档
+      // v1.4.5删黑屏:反杀不再压暗其余轨道
       for (const kd of (ev.killDists || [])) { const kp = boltPos(ang, kd); fx.diamonds.push({ x: kp.x, y: kp.y, age: 0, ttl: 0.45 }); if (fx.diamonds.length > 8) fx.diamonds.shift(); }
       spawn(fx, 52 + (ev.kills || 0) * 20, px, py, { speed: 230, life: 0.7, size: 3.4 });
       spawn(fx, 20, px, py, { speed: 320, life: 0.45, size: 2.2, dir: Math.atan2(dir.y, dir.x), spread: 0.7 });
@@ -278,7 +282,7 @@ export function renderFrame(ctx, g, opts = {}) {
   // 四轨道引导光轨（流动虚线，从深处指向核心）
   for (let ti = 0; ti < TRACKS.length; ti++) {
     const ang = TRACKS[ti];
-    const dimmed = fx && fx.dimT > 0 && fx.dimTrack !== ti;
+    const dimmed = false; // v1.4.5不压暗轨道
     const dir = dirOf(ang);
     for (let i = 0; i < 7; i++) {
       const ph = ((i / 7 + t * 0.8) % 1);
@@ -313,12 +317,12 @@ export function renderFrame(ctx, g, opts = {}) {
     const lx = mx - dir.y * hw, ly = my + dir.x * hw;
     const rx = mx + dir.y * hw, ry = my - dir.x * hw;
     // 固定长度拖尾：头后硬边3段，明度/宽度/alpha渐弱，恒定trailLen不拉长
-    const trailShades = [BOLT_SHADES[3], BOLT_SHADES[2], BOLT_SHADES[1]];
-    const trailAlphas = [0.75, 0.45, 0.22];
+    const trailShades = BOLT_TRAIL_SHADES;
+    const trailAlphas = BOLT_TRAIL_ALPHAS;
     for (let seg = 0; seg < BOLT_TRAIL_SEGMENTS; seg++) {
       const d0 = geo.headLen + geo.trailLen * seg / BOLT_TRAIL_SEGMENTS;
       const d1 = geo.headLen + geo.trailLen * (seg + 1) / BOLT_TRAIL_SEGMENTS;
-      const w0 = hw * (0.82 - seg * 0.24), w1 = hw * (0.58 - seg * 0.24);
+      const w0 = hw * BOLT_TRAIL_WIDTH_SCALE[seg], w1 = hw * BOLT_TRAIL_WIDTH_SCALE[Math.min(2,seg+1)] * 0.92;
       const ax = tipx + dir.x * d0, ay = tipy + dir.y * d0;
       const bx2 = tipx + dir.x * d1, by2 = tipy + dir.y * d1;
       ctx.globalAlpha = trailAlphas[seg]; ctx.fillStyle = trailShades[seg];
@@ -543,14 +547,7 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.globalAlpha = 1;
   }
 
-  // 受击暗角收缩：四边压暗向中心收
-  if (fx && fx.vignette > 0.03) {
-    const vg = fx.vignette, depth = 18 + vg * 40;
-    ctx.globalAlpha = vg * 0.55; ctx.fillStyle = '#000000';
-    fillRect(0, 0, W, depth); fillRect(0, H - depth, W, depth);
-    fillRect(0, 0, depth * 0.8, H); fillRect(W - depth * 0.8, 0, depth * 0.8, H);
-    ctx.globalAlpha = 1;
-  }
+  // v1.4.5删黑屏:受击不再四边压黑暗角,反馈靠震屏/粒子/护盾碎裂
   // HUD（倍率跳动放大）
   const pop = fx ? fx.multPop : 0;
   ctx.fillStyle = GREENS.hud; ctx.textAlign = 'left'; ctx.font = 'bold 21px sans-serif';
