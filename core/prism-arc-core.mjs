@@ -22,7 +22,7 @@ export const BOLT_SPEED_SCALE = 1.5; // v1.3.3 光线加速1.5倍
 // 像素判定几何（判定与渲染共用同一套坐标，v1.3.6）：核心+护盾收小腾空间，
 // 光矢尖端像素到达弧盾外缘像素的那一帧判定，不提前、不滞后、无逼近提示。
 export const SCREEN_W = 480, SCREEN_H = 352;
-export const CORE_CX = 240, CORE_CY = 256;      // 核心中心像素
+export const CORE_CX = 240, CORE_CY = 286;      // 核心中心像素（v1.4.1再下移至画面81.3%，上方全给光矢）
 export const CORE_R_PX = 13;                    // 核心半径（再收小）
 export const SHIELD_R_PX = 40;                  // 弧盾中心线半径（收回，给界面腾空间）
 export const SHIELD_BAND_PX = 12;               // 弧盾带宽：所有弧层都画在 40±6 内

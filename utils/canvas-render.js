@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4-retention）
-// v1.4：留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.1-core-lower）
+// v1.4.1：核心+护盾+弧盾再下移至81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -19,7 +19,7 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4-retention';
+export const VERSION = 'v1.4.1-core-lower';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -184,7 +184,7 @@ export function renderFrame(ctx, g, opts = {}) {
   const shield = g.shieldAngle || 0;
   const fx = opts.fx || null;
   const sh = shakeOffset(fx);
-  const cx = CX + sh.x, cy = CY + sh.y;
+  const cx = CX + sh.x, cy = Math.min(CY + 2, CY + sh.y); // 震屏向下钳制：下沿不裁切不压diag
   const breathe = 1 + Math.sin(t * 2.4) * 0.045 + (mult - 1) * 0.03;
 
   // 背景 + 微星云明度层
