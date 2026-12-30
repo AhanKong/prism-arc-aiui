@@ -1,18 +1,20 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.2-feedback）
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.3.5-traits）
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
 // 纯逻辑：只吃 ctx 接口，本地可记录回放成演示帧，测试可数绘制操作。
 // 特效状态（粒子池/震屏/光束/顿帧）由 createFx 持有，页面层每帧 feedEvents+updateFx。
 export const W = 480, H = 352;
-export const CX = 240, CY = 238;          // 核心下移至画面68%处：光矢只从上/两侧来，上方留纵深
-export const CORE_R = 34, SHIELD_R = 82;  // 核心半径 / 弧盾轨道半径
+export const CX = 240, CY = 256;          // 核心下移至画面70%处：光矢只从上/两侧来，上方留纵深
+export const CORE_R = 18, SHIELD_R = 58;  // 甜点位:核心再小(旧34的53%)，护盾环相对醒目一眼看清
+export const HP_RING_R = 42, HP_LINE_W = 9, SHIELD_LINE_W = 9, PERFECT_LINE_W = 10; // 护盾可读性下限
+export const BOLT_REACH = 410;            // 光矢出生更远更靠边缘，飞来路径更长
 export const MAX_PARTICLES = 420;         // 粒子池上限（复用，不无限涨）
-export const MAX_DRAW_PARTICLES = 128;   // 单帧绘制粒子上限（控绘制量，峰值≤500）
+export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制量，峰值≤500）
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.3.2-feedback';
+export const VERSION = 'v1.3.5-traits';
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -23,7 +25,7 @@ export function dirOf(angleDeg) {
 // 光矢 dist(1远..0贴核心) -> 屏幕位置与半径：远小近大、贴脸加速放大
 export function boltPos(angleDeg, dist, kind = 'normal') {
   const d = Math.max(0, Math.min(1, dist));
-  const reach = SHIELD_R + Math.pow(d, 1.35) * 265;   // dist=0 在弧盾圈，1 在画面外深处
+  const reach = SHIELD_R + Math.pow(d, 1.2) * BOLT_REACH;   // dist=0 在弧盾圈，1 在画面外深处
   const dir = dirOf(angleDeg);
   const grow = Math.pow(1 - d, 2);
   return {
@@ -98,6 +100,10 @@ export function feedEvents(fx, events, g) {
       spawn(fx, 34, px, py, { speed: 210, life: 0.55, size: 3.4, color: GREENS.heavy });
       spawn(fx, 12, px, py, { speed: 320, life: 0.5, size: 3, dir: Math.atan2(dir.y, dir.x), spread: 0.9 });
       fx.shake = Math.min(14, fx.shake + 3.6); fx.recoil = Math.max(fx.recoil, 1.1); fx.arcFlash = Math.max(fx.arcFlash, 0.7);
+    } else if (ev.type === 'split' || ev.type === 'lag' || ev.type === 'bounce') {
+      spawn(fx, ev.type==='split'?46:30, px, py, { speed: 240, life: 0.6, size: 3.2 });
+      fx.shake = Math.min(14, fx.shake + 3); fx.recoil = Math.max(fx.recoil, 1.1); fx.arcFlash = Math.max(fx.arcFlash, 0.8);
+      fx.pulseRings.push({ x: px, y: py, age: 0, ttl: 0.45 }); if (fx.pulseRings.length > 6) fx.pulseRings.shift();
     } else if (ev.type === 'miss') {
       spawn(fx, 60, CX, CY, { speed: 280, life: 0.9, size: 3.8, color: GREENS.bolt });
       spawn(fx, 34, CX, CY, { speed: 150, life: 1.1, size: 5, color: GREENS.heavy }); // 护盾碎裂喷
@@ -137,7 +143,7 @@ export function updateFx(fx, dt) {
   // 高倍率环境粒子：连击越高画面越活
   if (fx.multSeen >= 3) { fx.ambientAcc += d * (fx.multSeen - 2) * 26;
     while (fx.ambientAcc >= 1) { fx.ambientAcc -= 1;
-      spawn(fx, 1, CX + (fx.rng() - 0.5) * 340, CY + (fx.rng() - 0.5) * 220,
+      spawn(fx, 1, CX + (fx.rng() - 0.5) * 460, CY - 80 + (fx.rng() - 0.5) * 320,
         { speed: 26, life: 1.1, size: 2.2, dir: -Math.PI / 2, spread: 0.8, color: GREENS.trackHot }); } }
   fx.hitstopMs = Math.max(0, fx.hitstopMs - d * 1000);
   for (const p of fx.particles) {
@@ -165,7 +171,7 @@ export function shakeOffset(fx) {
 // 星尘景深层（确定性伪随机，三层明度/漂移）
 const STARS = (() => {
   let a = 987654321; const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return Array.from({ length: 96 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
+  return Array.from({ length: 104 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
 })();
 
 // 渲染一帧。opts: {msg,sub,flash,eventLabel,diag,fx}
@@ -197,7 +203,7 @@ export function renderFrame(ctx, g, opts = {}) {
     const d0 = dirOf(TRACKS[i]), d1 = dirOf(TRACKS[i + 1]);
     ctx.fillStyle = BG_SHADES[1 + (i % 2)];
     ctx.beginPath(); ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + d0.x * 360, cy + d0.y * 360); ctx.lineTo(cx + d1.x * 360, cy + d1.y * 360);
+    ctx.lineTo(cx + d0.x * 520, cy + d0.y * 520); ctx.lineTo(cx + d1.x * 520, cy + d1.y * 520);
     ctx.closePath(); fill();
   }
   // 星尘景深（近层亮且漂移快，远层暗）
@@ -213,7 +219,7 @@ export function renderFrame(ctx, g, opts = {}) {
   if (mult >= 3) for (let i = 0; i < 2; i++) {
     const ph = (t * 0.9 + i * 0.5) % 1;
     ctx.globalAlpha = (1 - ph) * 0.22; ctx.strokeStyle = GREENS.trackHot; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 60 + ph * 300, 0, TAU); stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 44 + ph * 360, 0, TAU); stroke();
   }
   ctx.globalAlpha = 1;
 
@@ -222,9 +228,9 @@ export function renderFrame(ctx, g, opts = {}) {
     const ang = TRACKS[ti];
     const dimmed = fx && fx.dimT > 0 && fx.dimTrack !== ti;
     const dir = dirOf(ang);
-    for (let i = 0; i < 9; i++) {
-      const ph = ((i / 9 + t * 0.55) % 1);
-      const r0 = SHIELD_R + 26 + ph * 230, r1 = r0 + 14 + ph * 26;
+    for (let i = 0; i < 7; i++) {
+      const ph = ((i / 7 + t * 0.8) % 1);
+      const r0 = SHIELD_R + 20 + ph * 380, r1 = r0 + 18 + ph * 40;
       ctx.globalAlpha = dimmed ? 0.05 : 0.14 + ph * 0.34; ctx.strokeStyle = dimmed ? BG_SHADES[2] : GREENS.track;
       ctx.lineWidth = 1 + ph * 2;
       ctx.beginPath();
@@ -236,7 +242,7 @@ export function renderFrame(ctx, g, opts = {}) {
 
   // 脉冲环：从远处扩来收向核心，贴近最亮（点头时机）
   for (const r of (g.rings || [])) {
-    const rad = SHIELD_R + 18 + Math.max(0, r.dist) * 250;
+    const rad = SHIELD_R + 16 + Math.max(0, r.dist) * 390;
     ctx.globalAlpha = r.dist < 0.25 ? 0.95 : 0.55;
     ctx.strokeStyle = r.dist < 0.25 ? GREENS.bolt : GREENS.trackHot;
     ctx.lineWidth = r.dist < 0.25 ? 5 : 3;
@@ -254,7 +260,7 @@ export function renderFrame(ctx, g, opts = {}) {
     const dir = dirOf(b.angle);
     // 硬边拖尾：三段收束菱形分面（光矢6档），不用半透明柔尾
     const nearK = Math.max(0, 1 - b.dist / 0.3); // 贴近压迫系数
-    const tailLen = 30 + (1 - b.dist) * 78 + nearK * nearK * 70; // 逼近拖尾拉长
+    const tailLen = 48 + (1 - b.dist) * 118 + nearK * nearK * 92; // 加速版长拖尾显速度 // 逼近拖尾拉长
     for (let seg = 0; seg < 3; seg++) {
       const k0 = seg / 3, k1 = (seg + 1) / 3;
       const w0 = p.r * (0.72 - k0 * 0.5), w1 = p.r * (0.72 - k1 * 0.5);
@@ -297,6 +303,18 @@ export function renderFrame(ctx, g, opts = {}) {
       ctx.beginPath();
       ctx.moveTo(x - p.r * 0.1, y + p.r * 0.1); ctx.lineTo(x + p.r * 0.2, y + p.r * 0.7); stroke();
     }
+    // trait外观标记:疾行长尾已显/迟滞方框/分裂双点/反弹圆环,一眼可辨
+    const tr=b.traits||[];
+    if(tr.includes('lag')){ctx.strokeStyle=BOLT_SHADES[3];ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.moveTo(x-p.r*1.5,y-p.r*1.5);ctx.lineTo(x+p.r*1.5,y-p.r*1.5);ctx.lineTo(x+p.r*1.5,y+p.r*1.5);ctx.lineTo(x-p.r*1.5,y+p.r*1.5);ctx.closePath();stroke();}
+    if(tr.includes('split')){ctx.fillStyle='#ffffff';
+      fillRect(x-dir.y*p.r*1.3-2,y+dir.x*p.r*1.3-2,4,4);fillRect(x+dir.y*p.r*1.3-2,y-dir.x*p.r*1.3-2,4,4);}
+    if(tr.includes('bounce')){ctx.strokeStyle=BOLT_SHADES[4];ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.arc(x,y,p.r*1.65,0,TAU);stroke();}
+    if(tr.includes('swift')){ctx.strokeStyle='#ffffff';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x+dir.x*p.r*2.2-dir.y*p.r*0.8,y+dir.y*p.r*2.2+dir.x*p.r*0.8);
+      ctx.lineTo(x+dir.x*p.r*3.4,y+dir.y*p.r*3.4);ctx.lineTo(x+dir.x*p.r*2.2+dir.y*p.r*0.8,y+dir.y*p.r*2.2-dir.x*p.r*0.8);stroke();}
+    if(b.small){ctx.globalAlpha=0.9;ctx.fillStyle=BOLT_SHADES[5];fillRect(x-1.5,y-1.5,3,3);ctx.globalAlpha=1;}
   }
   ctx.globalAlpha = 1;
 
@@ -304,7 +322,7 @@ export function renderFrame(ctx, g, opts = {}) {
   if (fx) for (const bm of fx.beams) {
     const k = bm.age / bm.ttl, dir = dirOf(bm.angle);
     const x0 = cx + dir.x * (SHIELD_R - 6), y0 = cy + dir.y * (SHIELD_R - 6);
-    const len = 90 + k * 300;
+    const len = 110 + k * 360;
     const x1 = cx + dir.x * (SHIELD_R + len), y1 = cy + dir.y * (SHIELD_R + len);
     ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = GREENS.glow; ctx.lineWidth = 32;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); stroke();
@@ -350,7 +368,7 @@ export function renderFrame(ctx, g, opts = {}) {
 
   // 弧盾：绕核心转动、有厚度、倍率形态化、后坐内缩
   const recoil = fx ? fx.recoil : 0;
-  const arcR = (SHIELD_R - recoil * 15) * (1 + Math.sin(t * 3) * 0.006);
+  const arcR = (SHIELD_R - recoil * 10) * (1 + Math.sin(t * 3) * 0.006);
   const mid = -Math.PI / 2 + shield * Math.PI / 180;
   const span = 0.64; // ±36.7°，与偏折窗呼应
   if (fx) { fx.shieldHist.push(shield); if (fx.shieldHist.length > 7) fx.shieldHist.shift(); }
@@ -364,11 +382,11 @@ export function renderFrame(ctx, g, opts = {}) {
       ctx.beginPath(); ctx.arc(cx, cy, arcR, ga - span, ga + span); stroke();
     }
   }
-  ctx.globalAlpha = 0.35; ctx.strokeStyle = GREENS.glow; ctx.lineWidth = 19;
+  ctx.globalAlpha = 0.35; ctx.strokeStyle = GREENS.glow; ctx.lineWidth = 24;
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
-  ctx.globalAlpha = 1; ctx.strokeStyle = GREENS.arcDim; ctx.lineWidth = 13;
+  ctx.globalAlpha = 1; ctx.strokeStyle = GREENS.arcDim; ctx.lineWidth = 16;
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
-  ctx.strokeStyle = GREENS.arc; ctx.lineWidth = 7;
+  ctx.strokeStyle = GREENS.arc; ctx.lineWidth = SHIELD_LINE_W;
   ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - span, mid + span); stroke();
   if (fx && fx.arcFlash > 0.03) { // 打击闪白：整弧一瞬间烧白
     ctx.globalAlpha = fx.arcFlash; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 11;
@@ -376,8 +394,20 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.globalAlpha = 1;
   }
   // 弧心完美区高亮（14° 窗）
-  ctx.strokeStyle = GREENS.bolt; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - 0.245, mid + 0.245); stroke();
+  const perfectHalf=(g.variant?.perfect||14)*Math.PI/180;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PERFECT_LINE_W;
+  ctx.beginPath(); ctx.arc(cx, cy, arcR, mid - perfectHalf, mid + perfectHalf); stroke();
+  // 变体形态:锯齿刃齿尖/双生双弧/炽核虚线环/折光宽完美区已由perfectHalf体现
+  const vid=g.variant?.id||'standard';
+  if(vid==='serrated'){ctx.strokeStyle=GREENS.bolt;ctx.lineWidth=3;
+    for(let i=0;i<9;i++){const a=mid-span+ (2*span)*i/8;
+      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(arcR+6),cy+Math.sin(a)*(arcR+6));
+      ctx.lineTo(cx+Math.cos(a)*(arcR+17),cy+Math.sin(a)*(arcR+17));stroke();}}
+  if(vid==='twin'){ctx.globalAlpha=0.85;ctx.strokeStyle=GREENS.arc;ctx.lineWidth=4;
+    ctx.beginPath();ctx.arc(cx,cy,arcR+14,mid-span*0.92,mid+span*0.92);stroke();ctx.globalAlpha=1;}
+  if(vid==='core-ring'){ctx.strokeStyle=GREENS.trackHot;ctx.lineWidth=3;
+    for(let i=0;i<16;i++){const a0=t*0.9+i*TAU/16;
+      ctx.beginPath();ctx.arc(cx,cy,HP_RING_R+8,a0,a0+0.22);stroke();}}
   if (mult >= 3) { // 双线呼吸
     ctx.globalAlpha = 0.75; ctx.strokeStyle = GREENS.arc; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, cy, arcR + 13 + Math.sin(t * 5) * 2, mid - span * 0.92, mid + span * 0.92); stroke();
@@ -430,11 +460,11 @@ export function renderFrame(ctx, g, opts = {}) {
   ctx.beginPath(); ctx.arc(kx, ky, kr + 6 + pulse * 26, 0, TAU); stroke();
   ctx.globalAlpha = 1;
   // 护盾格：核心下方三段弧，亮=存活
-  for (let i = 0; i < 3; i++) {
-    const a0 = Math.PI * 0.32 + i * 0.42;
-    ctx.strokeStyle = i < (g.hp ?? 3) ? GREENS.arc : '#123d1e';
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(kx, ky, kr + 13, a0, a0 + 0.3); stroke();
+  for (let i = 0; i < 3; i++) { // 护盾格甜点位:大半径粗线宽宽间隔,格数一眼可辨
+    const a0 = Math.PI * 0.30 + i * 0.46;
+    ctx.strokeStyle = i < (g.hp ?? 3) ? '#baffc9' : '#0a2e14';
+    ctx.lineWidth = HP_LINE_W;
+    ctx.beginPath(); ctx.arc(kx, ky, HP_RING_R, a0, a0 + 0.34); stroke();
   }
   if (hit > 0.05) { // 受击高亮闪（单绿等效红闪）
     ctx.globalAlpha = hit * 0.55; ctx.fillStyle = GREENS.bolt;
@@ -480,9 +510,9 @@ export function renderFrame(ctx, g, opts = {}) {
   ctx.textAlign = 'center'; ctx.font = '16px sans-serif'; ctx.fillStyle = GREENS.faint;
   if (opts.eventLabel) text(opts.eventLabel, W / 2, 52);
   if (opts.msg) {
-    ctx.fillStyle = GREENS.hud; ctx.font = 'bold 30px sans-serif';
+    ctx.fillStyle = GREENS.hud; ctx.font = 'bold '+(opts.msg.length>18?21:30)+'px sans-serif';
     text(opts.msg, W / 2, 104);
-    if (opts.sub) { ctx.font = '17px sans-serif'; text(opts.sub, W / 2, 132); }
+    if (opts.sub) { ctx.font = (opts.sub.length>30?14:17)+'px sans-serif'; text(opts.sub, W / 2, 132); }
   }
   ctx.font = '13px sans-serif'; ctx.fillStyle = GREENS.faint;
   text(opts.diag || VERSION, W / 2, H - 4);

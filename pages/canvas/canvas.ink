@@ -1,9 +1,9 @@
 <script def>{"navigationBarTitleText":"棱镜弧光"}</script>
 <script setup>
-// Canvas 守核心立体特效版（v1.3.2-feedback），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
+// Canvas 守核心立体特效版（v1.3.5-traits），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
 // 裸 canvas 全屏、仅 width/height 定尺寸、无包裹 view、无 class 尺寸、
 // 用全局 wx，不引入 wx 模块、onReady 里取 ctx、每帧 flush、rAF 自适应冲 60FPS（掉帧降 45/30）。
-import { createGame, tick, settlement, feedbackForEvent } from '../../utils/prism-core.js';
+import { createGame, tick, settlement, feedbackForEvent, bestVariant } from '../../utils/prism-core.js';
 import { createHeadTracker, feedHead, calibrate, mapYawToShield } from '../../config/sensors.js';
 import { renderFrame, createFx, feedEvents, updateFx } from '../../utils/canvas-render.js';
 import { createGovernor, updateGovernor, governorTier, measuredFps, tierIntervalMs, clampDt } from '../../utils/fps.js';
@@ -11,7 +11,7 @@ export default { data:{},
  onReady(){let ctx=null;try{ctx=wx.createCanvasContext('game');}catch(e){}
    this.ctx=ctx;this.phase='cal';this.msg='正视前方 · 单击开始';this.sub='转头转弧盾 · 点头震波';
    this.tr=createHeadTracker();this.shieldAng=0;this.yaw=0;this.nod=false;this.sensors=[];
-   this.mkSensors();this.g=createGame({seed:7});this.fx=createFx();this.gov=createGovernor(Date.now());
+   this.mkSensors();let savedBest=0,savedVar='standard';try{savedBest=wx.getStorageSync('prismBest')||0;savedVar=wx.getStorageSync('prismVariant')||bestVariant(savedBest).id;}catch(e){}this.variantId=savedVar;this.g=createGame({seed:7,variant:savedVar});this.fx=createFx();this.gov=createGovernor(Date.now());
    if(!ctx){try{wx.redirectTo({url:'/pages/game/game'});}catch(e){}return;}
    this.draw(0);this.startLoop();},
  onShow(){for(const s of this.sensors||[]){try{s.start();}catch(e){}}},
@@ -26,7 +26,7 @@ export default { data:{},
     if(r.nod)this.nod=true;this.absT=Date.now();}});
   this.gy=0;mk('Gyroscope',s=>{if(s.y!=null&&Date.now()-(this.absT||0)>1000){
     this.gy+=s.y*0.9;this.yaw=this.gy;}});},
- begin(){this.g=createGame({seed:Date.now()%100000});this.phase='count';this.count=3;
+ begin(){this.g=createGame({seed:Date.now()%100000,variant:this.variantId||'standard'});this.phase='count';this.count=3;
    this.msg='3';this.sub='准备';
    const cd=setInterval(()=>{this.count--;
      if(this.count<=0){clearInterval(cd);this.phase='play';this.msg='';this.sub='';}
@@ -52,9 +52,10 @@ export default { data:{},
        if(this.g.over){this.phase='over';let prevBest=0;
          try{prevBest=wx.getStorageSync('prismBest')||0;}catch(e){}
          const st=settlement(this.g,prevBest);
-         try{wx.setStorageSync('prismBest',st.best);}catch(e){}
-         this.msg='段位 '+st.rank+' · '+this.g.score;
-         this.sub='最佳 '+st.best+(st.newBest?' 新纪录':'')+' · 单击再来 · 双击返回';}
+         this.variantId=st.equipped.id;
+         try{wx.setStorageSync('prismBest',st.best);wx.setStorageSync('prismVariant',st.equipped.id);wx.setStorageSync('prismUnlocked',st.variants.map(v=>v.id).join(','));}catch(e){}
+         this.msg='段位 '+st.rank+' · '+this.g.score+(st.newlyUnlocked.length?' 解锁'+st.newlyUnlocked.map(v=>v.name).join('/'):'');
+         this.sub='最佳 '+st.best+' 弧盾'+st.equipped.name+(st.nextRank?' 距'+st.nextRank+st.toNext:'')+(st.nextVariant?' 距'+st.nextVariant.name+st.toNextVariant:' 已全解锁')+' 单击再来';}
      }
      if(this.fx)updateFx(this.fx,dt);
      this.draw(now);};
@@ -63,7 +64,7 @@ export default { data:{},
  draw(now){if(!this.ctx)return;
    renderFrame(this.ctx,this.g||{bolts:[],rings:[],shieldAngle:0},
      {msg:this.msg,sub:this.sub,flash:this.flash||0,fx:this.fx,eventLabel:this.eventLabel||'',
-      diag:'v1.3.2-feedback '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
+      diag:'v1.3.5-traits '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
    this.ctx.flush();},
  onKeyDown(e){const c=e&&e.code;
    if(c==='ArrowLeft'||c==='ArrowUp')this.yaw-=6;
