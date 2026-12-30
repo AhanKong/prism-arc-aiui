@@ -1,6 +1,6 @@
 <script def>{"navigationBarTitleText":"棱镜弧光"}</script>
 <script setup>
-// Canvas 守核心留存版（v1.4.3-fixed-bolt：3图风景/核心构筑/结算钩子/每日种子），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
+// Canvas 守核心留存版（v1.4.4-fixed-trail：3图风景/核心构筑/结算钩子/每日种子），按已过审策划案骨架。写法按调研报告官方口径与真机活的同类游戏：
 // 裸 canvas 全屏、仅 width/height 定尺寸、无包裹 view、无 class 尺寸、
 // 用全局 wx，不引入 wx 模块、onReady 里取 ctx、每帧 flush、rAF 自适应冲 60FPS（掉帧降 45/30）。
 import { createGame, tick, settlement, settlementLines, feedbackForEvent, bestVariant, mapForRun, mapById, coreById, unlockedMaps, unlockedCores, dailyInfo } from '../../utils/prism-core.js';
@@ -90,7 +90,7 @@ export default { data:{},
    renderFrame(this.ctx,this.g||{bolts:[],rings:[],shieldAngle:0},
      {msg:this.msg,sub:this.sub,flash:this.flash||0,fx:this.fx,eventLabel:this.eventLabel||'',
       lines:lines,mapLabel:this.g&&this.g.map?this.g.map.name+' · '+this.g.core.name:'',
-      diag:'v1.4.3-fixed-bolt '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
+      diag:'v1.4.4-fixed-trail '+governorTier(this.gov)+'fps档 实测'+measuredFps(this.gov)+' ctxOK'});
    this.ctx.flush();},
  onKeyDown(e){const c=e&&e.code;
    if(this.phase==='cal'&&(c==='ArrowLeft'||c==='ArrowRight')){ // 换已解锁核心构筑
