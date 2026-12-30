@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.2-arc-fix）
-// v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.3-fixed-bolt）
+// v1.4.3：光矢固定长度形态一致(不拉长不缩短,远处什么样就什么样打过来,无拖尾拉伸)；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -20,7 +20,23 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.2-arc-fix';
+export const VERSION = 'v1.4.3-fixed-bolt';
+// 光矢固定形态（v1.4.3定版）：长度全程固定不变，不随距离/速度/trait拉长或缩短，无拖尾拉伸。
+// 远处什么样就什么样打过来；只有位置在动，形态一致。尖端仍对齐像素判定尖端。
+export const BOLT_LEN_PX = 34, BOLT_HEAVY_LEN_PX = 44, BOLT_SMALL_LEN_PX = 24;
+export const BOLT_HALF_W_PX = 6, BOLT_HEAVY_HALF_W_PX = 9, BOLT_SMALL_HALF_W_PX = 4;
+export function boltShape(kind = 'normal', small = false) {
+  if (small) return { len: BOLT_SMALL_LEN_PX, halfW: BOLT_SMALL_HALF_W_PX };
+  if (kind === 'heavy') return { len: BOLT_HEAVY_LEN_PX, halfW: BOLT_HEAVY_HALF_W_PX };
+  return { len: BOLT_LEN_PX, halfW: BOLT_HALF_W_PX };
+}
+// 光矢绘制几何：尖端=判定尖端，尾端=尖端沿轨道反向固定长度，长度与dist/speed无关
+export function boltDrawGeometry(angleDeg, dist, kind = 'normal', small = false) {
+  const p = boltPos(angleDeg, dist, kind, small), dir = dirOf(angleDeg);
+  const { len, halfW } = boltShape(kind, small);
+  return { tipX: p.tipX, tipY: p.tipY, tailX: p.tipX + dir.x * len, tailY: p.tipY + dir.y * len,
+    midX: p.tipX + dir.x * len * 0.45, midY: p.tipY + dir.y * len * 0.45, len, halfW, dir };
+}
 const TAU = Math.PI * 2;
 
 // 轨道角（度，0=正上方）-> 屏幕方向单位向量
@@ -275,62 +291,49 @@ export function renderFrame(ctx, g, opts = {}) {
   }
   ctx.globalAlpha = 1;
 
-  // 光矢：远小近大迎面放大 + 拖尾 + 光晕（远的先画）
+  // 光矢：固定长度固定形态飞来（v1.4.3定版：不拉长不缩短、无拖尾拉伸，远处什么样就什么样）
   const bolts = [...(g.bolts || [])].sort((a, b) => b.dist - a.dist);
   for (const b of bolts) {
-    const p = boltPos(b.angle, b.dist, b.kind, b.small);
-    const x = p.x + sh.x, y = p.y + sh.y;
-    const dir = dirOf(b.angle);
-    // 硬边拖尾：三段收束菱形分面（光矢6档），不用半透明柔尾
-    const nearK = Math.max(0, 1 - b.dist / 0.3); // 贴近压迫系数
-    const tailLen = 48 + (1 - b.dist) * 118 + nearK * nearK * 92; // 加速版长拖尾显速度 // 逼近拖尾拉长
-    for (let seg = 0; seg < 3; seg++) {
-      const k0 = seg / 3, k1 = (seg + 1) / 3;
-      const w0 = p.r * (0.72 - k0 * 0.5), w1 = p.r * (0.72 - k1 * 0.5);
-      const px0 = x + dir.x * tailLen * k0, py0 = y + dir.y * tailLen * k0;
-      const px1 = x + dir.x * tailLen * k1, py1 = y + dir.y * tailLen * k1;
-      ctx.globalAlpha = 1; ctx.fillStyle = BOLT_SHADES[Math.max(0, 3 - seg)];
-      ctx.beginPath();
-      ctx.moveTo(px0 - dir.y * w0, py0 + dir.x * w0); ctx.lineTo(px1 - dir.y * w1, py1 + dir.x * w1);
-      ctx.lineTo(px1 + dir.y * w1, py1 - dir.x * w1); ctx.lineTo(px0 + dir.y * w0, py0 - dir.x * w0);
-      ctx.closePath(); fill();
-    }
-    // 本体菱形分面：左亮右暗 + 尖顶高亮
-    const tipx = x - dir.x * p.r * 1.25, tipy = y - dir.y * p.r * 1.25;
-    const backx = x + dir.x * p.r * 0.85, backy = y + dir.y * p.r * 0.85;
-    const lx = x - dir.y * p.r * 0.78, ly = y + dir.x * p.r * 0.78;
-    const rx = x + dir.y * p.r * 0.78, ry = y - dir.x * p.r * 0.78;
+    const geo = boltDrawGeometry(b.angle, b.dist, b.kind, b.small);
+    const dir = geo.dir, hw = geo.halfW;
+    const tipx = geo.tipX + sh.x, tipy = geo.tipY + sh.y;       // 尖端=像素判定尖端
+    const backx = geo.tailX + sh.x, backy = geo.tailY + sh.y;   // 尾端距尖端恒定长度
+    const mx = geo.midX + sh.x, my = geo.midY + sh.y;
+    const lx = mx - dir.y * hw, ly = my + dir.x * hw;
+    const rx = mx + dir.y * hw, ry = my - dir.x * hw;
+    // 本体菱形分面：左亮右暗（光矢6档），形态全程一致
     ctx.fillStyle = b.kind === 'heavy' ? BOLT_SHADES[2] : BOLT_SHADES[4];
-    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(lx, ly); ctx.lineTo(x, y); ctx.closePath(); fill();
+    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(lx, ly); ctx.lineTo(mx, my); ctx.closePath(); fill();
     ctx.fillStyle = b.kind === 'heavy' ? BOLT_SHADES[1] : BOLT_SHADES[3];
-    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(x, y); ctx.lineTo(rx, ry); ctx.closePath(); fill();
+    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(mx, my); ctx.lineTo(rx, ry); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[2];
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(backx, backy); ctx.lineTo(x, y); ctx.closePath(); fill();
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(backx, backy); ctx.lineTo(mx, my); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[0];
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
+    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[5];
-    ctx.beginPath(); ctx.arc(x - p.r * 0.18, y - p.r * 0.2, Math.max(1.2, p.r * 0.3), 0, TAU); fill();
-    // 无逼近提示：不画预警圆圈，光矢本体放大+拖尾拉长就是全部信息，像素判定对齐尖端
-    if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线
-      ctx.strokeStyle = '#021a07'; ctx.lineWidth = Math.max(1.4, p.r * 0.16);
+    ctx.beginPath(); ctx.arc(mx - hw * 0.18, my - hw * 0.2, Math.max(1.2, hw * 0.3), 0, TAU); fill();
+    // 无逼近提示、无拖尾拉长：固定形态本身就是全部信息，像素判定对齐尖端
+    if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线（固定形态内）
+      ctx.strokeStyle = '#021a07'; ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(x - p.r * 0.7, y - p.r * 0.4); ctx.lineTo(x - p.r * 0.1, y + p.r * 0.1);
-      ctx.lineTo(x + p.r * 0.55, y - p.r * 0.25); stroke();
+      ctx.moveTo(mx - hw * 0.9, my - hw * 0.5); ctx.lineTo(mx, my + hw * 0.1);
+      ctx.lineTo(mx + hw * 0.7, my - hw * 0.3); stroke();
       ctx.beginPath();
-      ctx.moveTo(x - p.r * 0.1, y + p.r * 0.1); ctx.lineTo(x + p.r * 0.2, y + p.r * 0.7); stroke();
+      ctx.moveTo(mx, my + hw * 0.1); ctx.lineTo(mx + hw * 0.25, my + hw * 0.85); stroke();
     }
-    // trait外观标记:疾行长尾已显/迟滞方框/分裂双点/反弹圆环,一眼可辨
+    // trait外观标记:迟滞方框/分裂双点/反弹菱形/疾行侧刻,一眼可辨且不改变光矢长度
     const tr=b.traits||[];
-    if(tr.includes('lag')){ctx.strokeStyle=BOLT_SHADES[3];ctx.lineWidth=2.5;
-      ctx.beginPath();ctx.moveTo(x-p.r*1.1,y-p.r*1.1);ctx.lineTo(x+p.r*1.1,y-p.r*1.1);ctx.lineTo(x+p.r*1.1,y+p.r*1.1);ctx.lineTo(x-p.r*1.1,y+p.r*1.1);ctx.closePath();stroke();}
+    if(tr.includes('lag')){ctx.strokeStyle=BOLT_SHADES[3];ctx.lineWidth=2.5;const br=hw+4;
+      ctx.beginPath();ctx.moveTo(mx-br,my-br);ctx.lineTo(mx+br,my-br);ctx.lineTo(mx+br,my+br);ctx.lineTo(mx-br,my+br);ctx.closePath();stroke();}
     if(tr.includes('split')){ctx.fillStyle='#ffffff';
-      fillRect(x-dir.y*p.r*1.3-2,y+dir.x*p.r*1.3-2,4,4);fillRect(x+dir.y*p.r*1.3-2,y-dir.x*p.r*1.3-2,4,4);}
+      fillRect(mx-dir.y*(hw+5)-2,my+dir.x*(hw+5)-2,4,4);fillRect(mx+dir.y*(hw+5)-2,my-dir.x*(hw+5)-2,4,4);}
     if(tr.includes('bounce')){ctx.strokeStyle=BOLT_SHADES[4];ctx.lineWidth=2.5; // 反弹标记:小菱形框(不用圆圈)
-      const br=p.r*1.15;ctx.beginPath();ctx.moveTo(x,y-br);ctx.lineTo(x+br*0.72,y);ctx.lineTo(x,y+br);ctx.lineTo(x-br*0.72,y);ctx.closePath();stroke();}
-    if(tr.includes('swift')){ctx.strokeStyle='#ffffff';ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(x+dir.x*p.r*2.2-dir.y*p.r*0.8,y+dir.y*p.r*2.2+dir.x*p.r*0.8);
-      ctx.lineTo(x+dir.x*p.r*3.4,y+dir.y*p.r*3.4);ctx.lineTo(x+dir.x*p.r*2.2+dir.y*p.r*0.8,y+dir.y*p.r*2.2-dir.x*p.r*0.8);stroke();}
-    if(b.small){ctx.globalAlpha=0.9;ctx.fillStyle=BOLT_SHADES[5];fillRect(x-1.5,y-1.5,3,3);ctx.globalAlpha=1;}
+      const br=hw+5;ctx.beginPath();ctx.moveTo(mx,my-br);ctx.lineTo(mx+br*0.72,my);ctx.lineTo(mx,my+br);ctx.lineTo(mx-br*0.72,my);ctx.closePath();stroke();}
+    if(tr.includes('swift')){ctx.strokeStyle='#ffffff';ctx.lineWidth=2; // 疾行侧刻:本体两侧短刻,不向后拉长
+      for(const sgn of [-1,1]){ctx.beginPath();
+        ctx.moveTo(mx+dir.y*sgn*(hw+3)-dir.x*5,my-dir.x*sgn*(hw+3)-dir.y*5);
+        ctx.lineTo(mx+dir.y*sgn*(hw+3)+dir.x*5,my-dir.x*sgn*(hw+3)+dir.y*5);stroke();}}
+    if(b.small){ctx.globalAlpha=0.9;ctx.fillStyle=BOLT_SHADES[5];fillRect(mx-1.5,my-1.5,3,3);ctx.globalAlpha=1;}
   }
   ctx.globalAlpha = 1;
 
