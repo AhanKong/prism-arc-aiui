@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.5-light）
-// v1.4.4：光矢=菱形头+固定长度渐弱拖尾(恒定px不随距离/速度拉长,远处什么样打过来什么样),反杀是短脉冲不是整屏激光；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.6-long-trail）
+// v1.4.6：光矢=菱形头+拉长拖尾(远处96px起平滑渐长像光),反杀/反弹恢复激光长光束贯穿；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -20,30 +20,44 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.5-light';
-// 光矢形态（v1.4.4定版）：菱形头 + 固定长度拖尾，有头有尾、不是激光束。
-// 头长/拖尾长全程恒定px，不随距离/速度/trait拉长或缩短，远处什么样打过来什么样。
-// 尖端仍对齐像素判定尖端；拖尾在头后硬边分3段、明度与宽度渐弱。
+export const VERSION = 'v1.4.6-long-trail';
+// 光矢形态（v1.4.6定版）：菱形头 + 拉长拖尾，像光一样强。
+// 拖尾远处就有（普通矢远端96px），随逼近平滑渐长到168px、随速度再拉长，
+// 全程连续变化、贴近不突然拉长；尖端仍对齐像素判定尖端。
 export const BOLT_HEAD_LEN_PX = 18, BOLT_HEAVY_HEAD_LEN_PX = 22, BOLT_SMALL_HEAD_LEN_PX = 14;
-export const BOLT_TRAIL_LEN_PX = 28, BOLT_HEAVY_TRAIL_LEN_PX = 34, BOLT_SMALL_TRAIL_LEN_PX = 20;
-export const BOLT_LEN_PX = BOLT_HEAD_LEN_PX + BOLT_TRAIL_LEN_PX;
-export const BOLT_HEAVY_LEN_PX = BOLT_HEAVY_HEAD_LEN_PX + BOLT_HEAVY_TRAIL_LEN_PX;
-export const BOLT_SMALL_LEN_PX = BOLT_SMALL_HEAD_LEN_PX + BOLT_SMALL_TRAIL_LEN_PX;
+// 拖尾远端/近端长度（dist=1远 / dist=0贴核心，中间线性平滑）
+export const BOLT_TRAIL_FAR_PX = 96, BOLT_TRAIL_NEAR_PX = 168;
+export const BOLT_HEAVY_TRAIL_FAR_PX = 84, BOLT_HEAVY_TRAIL_NEAR_PX = 144;
+export const BOLT_SMALL_TRAIL_FAR_PX = 68, BOLT_SMALL_TRAIL_NEAR_PX = 116;
+export const BOLT_TRAIL_LEN_PX = BOLT_TRAIL_FAR_PX; // 兼容旧名：远端拖尾长
+export const BOLT_LEN_PX = BOLT_HEAD_LEN_PX + BOLT_TRAIL_NEAR_PX;
+export const BOLT_HEAVY_LEN_PX = BOLT_HEAVY_HEAD_LEN_PX + BOLT_HEAVY_TRAIL_NEAR_PX;
+export const BOLT_SMALL_LEN_PX = BOLT_SMALL_HEAD_LEN_PX + BOLT_SMALL_TRAIL_NEAR_PX;
 export const BOLT_HALF_W_PX = 6, BOLT_HEAVY_HALF_W_PX = 9, BOLT_SMALL_HALF_W_PX = 4;
-export const BOLT_TRAIL_SEGMENTS = 3; // 拖尾硬边分段数
-export const BOLT_TRAIL_SHADES = ['#ffffff','#baffc9','#7dff9a']; // v1.4.5像光:拖尾高明度实光
-export const BOLT_TRAIL_ALPHAS = [1,0.92,0.75]; // 渐弱但不弱,固定长度不变
-export const BOLT_TRAIL_WIDTH_SCALE = [1.15,0.95,0.72]; // 宽度适中,光感强不激光整屏
-export const COUNTER_PULSE_LEN_PX = 92; // 反杀短脉冲固定长度:不是整屏激光
-export function boltShape(kind = 'normal', small = false) {
-  if (small) return { len: BOLT_SMALL_LEN_PX, headLen: BOLT_SMALL_HEAD_LEN_PX, trailLen: BOLT_SMALL_TRAIL_LEN_PX, halfW: BOLT_SMALL_HALF_W_PX };
-  if (kind === 'heavy') return { len: BOLT_HEAVY_LEN_PX, headLen: BOLT_HEAVY_HEAD_LEN_PX, trailLen: BOLT_HEAVY_TRAIL_LEN_PX, halfW: BOLT_HEAVY_HALF_W_PX };
-  return { len: BOLT_LEN_PX, headLen: BOLT_HEAD_LEN_PX, trailLen: BOLT_TRAIL_LEN_PX, halfW: BOLT_HALF_W_PX };
+export const BOLT_TRAIL_SEGMENTS = 5; // 拖尾硬边分段数：长拖尾5段平滑渐弱
+export const BOLT_TRAIL_SHADES = ['#ffffff','#eaffef','#baffc9','#7dff9a','#3dff6e']; // 白->亮绿实光
+export const BOLT_TRAIL_ALPHAS = [1,0.96,0.9,0.78,0.58]; // 渐弱但实,不弱不糊
+export const BOLT_TRAIL_WIDTH_SCALE = [1.2,1.08,0.9,0.66,0.38]; // 向尾收尖
+export const COUNTER_LASER_LEN_PX = 470; // 反杀/反弹激光：长光束贯穿整条轨道
+export const COUNTER_PULSE_LEN_PX = COUNTER_LASER_LEN_PX; // 兼容旧名
+// 拖尾长度：dist平滑渐长 x 速度系数（speed约0.24慢..0.74疾行，系数0.9..1.25）
+export function boltTrailLen(dist = 1, kind = 'normal', small = false, speed = 0.36) {
+  const d = Math.max(0, Math.min(1, dist));
+  const far = small ? BOLT_SMALL_TRAIL_FAR_PX : kind === 'heavy' ? BOLT_HEAVY_TRAIL_FAR_PX : BOLT_TRAIL_FAR_PX;
+  const near = small ? BOLT_SMALL_TRAIL_NEAR_PX : kind === 'heavy' ? BOLT_HEAVY_TRAIL_NEAR_PX : BOLT_TRAIL_NEAR_PX;
+  const speedK = Math.max(0.9, Math.min(1.25, 0.82 + (speed || 0.36) * 0.58));
+  return (far + (near - far) * (1 - d)) * speedK;
 }
-// 光矢绘制几何：尖端=判定尖端，头尾/拖尾尾端沿轨道反向固定距离，与dist/speed无关
-export function boltDrawGeometry(angleDeg, dist, kind = 'normal', small = false) {
+export function boltShape(kind = 'normal', small = false, dist = 1, speed = 0.36) {
+  const headLen = small ? BOLT_SMALL_HEAD_LEN_PX : kind === 'heavy' ? BOLT_HEAVY_HEAD_LEN_PX : BOLT_HEAD_LEN_PX;
+  const halfW = small ? BOLT_SMALL_HALF_W_PX : kind === 'heavy' ? BOLT_HEAVY_HALF_W_PX : BOLT_HALF_W_PX;
+  const trailLen = boltTrailLen(dist, kind, small, speed);
+  return { len: headLen + trailLen, headLen, trailLen, halfW };
+}
+// 光矢绘制几何：尖端=判定尖端，拖尾沿轨道反向拉长（远处已有长拖尾、平滑渐长）
+export function boltDrawGeometry(angleDeg, dist, kind = 'normal', small = false, speed = 0.36) {
   const p = boltPos(angleDeg, dist, kind, small), dir = dirOf(angleDeg);
-  const { len, headLen, trailLen, halfW } = boltShape(kind, small);
+  const { len, headLen, trailLen, halfW } = boltShape(kind, small, dist, speed);
   const at = d => ({ x: p.tipX + dir.x * d, y: p.tipY + dir.y * d });
   const headTail = at(headLen), tail = at(len);
   return { tipX: p.tipX, tipY: p.tipY, tailX: tail.x, tailY: tail.y,
@@ -306,23 +320,23 @@ export function renderFrame(ctx, g, opts = {}) {
   }
   ctx.globalAlpha = 1;
 
-  // 光矢：菱形头+固定长度渐弱拖尾飞来（v1.4.4：有头有尾不是激光，远处什么样打过来什么样）
+  // 光矢：菱形头+拉长拖尾像光飞来（v1.4.6：远处就有长拖尾、平滑渐长不突变）
   const bolts = [...(g.bolts || [])].sort((a, b) => b.dist - a.dist);
   for (const b of bolts) {
-    const geo = boltDrawGeometry(b.angle, b.dist, b.kind, b.small);
+    const geo = boltDrawGeometry(b.angle, b.dist, b.kind, b.small, b.speed);
     const dir = geo.dir, hw = geo.halfW;
     const tipx = geo.tipX + sh.x, tipy = geo.tipY + sh.y;       // 尖端=像素判定尖端
     const backx = geo.headTailX + sh.x, backy = geo.headTailY + sh.y; // 头尾距尖端恒定头长
     const mx = geo.midX + sh.x, my = geo.midY + sh.y;
     const lx = mx - dir.y * hw, ly = my + dir.x * hw;
     const rx = mx + dir.y * hw, ry = my - dir.x * hw;
-    // 固定长度拖尾：头后硬边3段，明度/宽度/alpha渐弱，恒定trailLen不拉长
+    // 拉长拖尾：头后硬边5段，白->亮绿实光渐弱收尖
     const trailShades = BOLT_TRAIL_SHADES;
     const trailAlphas = BOLT_TRAIL_ALPHAS;
     for (let seg = 0; seg < BOLT_TRAIL_SEGMENTS; seg++) {
       const d0 = geo.headLen + geo.trailLen * seg / BOLT_TRAIL_SEGMENTS;
       const d1 = geo.headLen + geo.trailLen * (seg + 1) / BOLT_TRAIL_SEGMENTS;
-      const w0 = hw * BOLT_TRAIL_WIDTH_SCALE[seg], w1 = hw * BOLT_TRAIL_WIDTH_SCALE[Math.min(2,seg+1)] * 0.92;
+      const w0 = hw * BOLT_TRAIL_WIDTH_SCALE[seg], w1 = hw * BOLT_TRAIL_WIDTH_SCALE[Math.min(BOLT_TRAIL_SEGMENTS-1,seg+1)] * 0.92;
       const ax = tipx + dir.x * d0, ay = tipy + dir.y * d0;
       const bx2 = tipx + dir.x * d1, by2 = tipy + dir.y * d1;
       ctx.globalAlpha = trailAlphas[seg]; ctx.fillStyle = trailShades[seg];
@@ -345,7 +359,7 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[5];
     ctx.beginPath(); ctx.arc(mx - hw * 0.18, my - hw * 0.2, Math.max(1.2, hw * 0.3), 0, TAU); fill();
-    // 无逼近提示：菱形头+固定拖尾，像素判定对齐尖端
+    // 无逼近提示圆圈：菱形头+拉长拖尾，像素判定对齐尖端
     if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线（固定形态内）
       ctx.strokeStyle = '#021a07'; ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -354,7 +368,7 @@ export function renderFrame(ctx, g, opts = {}) {
       ctx.beginPath();
       ctx.moveTo(mx, my + hw * 0.1); ctx.lineTo(mx + hw * 0.25, my + hw * 0.85); stroke();
     }
-    // trait外观标记:迟滞方框/分裂双点/反弹菱形/疾行侧刻,一眼可辨且不改变光矢长度
+    // trait外观标记:迟滞方框/分裂双点/反弹菱形/疾行侧刻,一眼可辨
     const tr=b.traits||[];
     if(tr.includes('lag')){ctx.strokeStyle=BOLT_SHADES[3];ctx.lineWidth=2.5;const br=hw+4;
       ctx.beginPath();ctx.moveTo(mx-br,my-br);ctx.lineTo(mx+br,my-br);ctx.lineTo(mx+br,my+br);ctx.lineTo(mx-br,my+br);ctx.closePath();stroke();}
@@ -362,7 +376,7 @@ export function renderFrame(ctx, g, opts = {}) {
       fillRect(mx-dir.y*(hw+5)-2,my+dir.x*(hw+5)-2,4,4);fillRect(mx+dir.y*(hw+5)-2,my-dir.x*(hw+5)-2,4,4);}
     if(tr.includes('bounce')){ctx.strokeStyle=BOLT_SHADES[4];ctx.lineWidth=2.5; // 反弹标记:小菱形框(不用圆圈)
       const br=hw+5;ctx.beginPath();ctx.moveTo(mx,my-br);ctx.lineTo(mx+br*0.72,my);ctx.lineTo(mx,my+br);ctx.lineTo(mx-br*0.72,my);ctx.closePath();stroke();}
-    if(tr.includes('swift')){ctx.strokeStyle='#ffffff';ctx.lineWidth=2; // 疾行侧刻:本体两侧短刻,不向后拉长
+    if(tr.includes('swift')){ctx.strokeStyle='#ffffff';ctx.lineWidth=2; // 疾行侧刻:本体两侧短刻
       for(const sgn of [-1,1]){ctx.beginPath();
         ctx.moveTo(mx+dir.y*sgn*(hw+3)-dir.x*5,my-dir.x*sgn*(hw+3)-dir.y*5);
         ctx.lineTo(mx+dir.y*sgn*(hw+3)+dir.x*5,my-dir.x*sgn*(hw+3)+dir.y*5);stroke();}}
@@ -370,23 +384,25 @@ export function renderFrame(ctx, g, opts = {}) {
   }
   ctx.globalAlpha = 1;
 
-  // 反杀脉冲演出（完美偏斜：沿原轨道打出一截短脉冲，不是整屏激光束）
-  // 脉冲固定长COUNTER_PULSE_LEN_PX向外飞、头亮尾弱分3段，与来袭光矢(菱形头+拖尾)一眼可分
+  // 反杀/反弹激光（v1.4.6恢复激光形态）：长光束沿原轨道贯穿整屏，
+  // 三层（外晕/中层/白芯）从弧盾直射屏外，与来袭光矢的拉长拖尾一眼可分。
   if (fx) for (const bm of fx.beams) {
     const k = bm.age / bm.ttl, dir = dirOf(bm.angle);
-    const headR = SHIELD_R + 8 + k * 300;               // 脉冲头向外飞
-    const tailR = Math.max(SHIELD_R - 4, headR - COUNTER_PULSE_LEN_PX); // 尾随固定长，不连到核心成激光
-    for (let seg = 0; seg < 3; seg++) {
-      const r0 = tailR + (headR - tailR) * seg / 3, r1 = tailR + (headR - tailR) * (seg + 1) / 3;
-      ctx.globalAlpha = (1 - k) * [0.18, 0.34, 0.55][seg];
-      ctx.strokeStyle = seg === 2 ? GREENS.beam : GREENS.trackHot;
-      ctx.lineWidth = [3, 4.5, 6][seg] + (bm.kills || 0);
+    const r0 = SHIELD_R - 6, r1 = COUNTER_LASER_LEN_PX; // 贯穿：弧盾->屏外
+    const fade = Math.min(1, (1 - k) * 2.2);           // 先满亮后衰减
+    const layers = [ // [线宽, alpha, 颜色] 外晕->白芯
+      [15 + (bm.kills || 0) * 3, 0.22, GREENS.trackHot],
+      [7.5 + (bm.kills || 0) * 1.5, 0.55, GREENS.bolt],
+      [3.2, 0.95, '#ffffff'],
+    ];
+    for (const [lw, al, col] of layers) {
+      ctx.globalAlpha = fade * al; ctx.strokeStyle = col; ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(cx + dir.x * r0, cy + dir.y * r0);
       ctx.lineTo(cx + dir.x * r1, cy + dir.y * r1); stroke();
     }
-    ctx.globalAlpha = (1 - k) * 0.6; ctx.fillStyle = GREENS.boltCore;
-    ctx.beginPath(); ctx.arc(cx + dir.x * headR, cy + dir.y * headR, 6 * (1 - k) + 2, 0, TAU); fill();
+    ctx.globalAlpha = fade * 0.85; ctx.fillStyle = '#ffffff'; // 弧盾处激光源亮点
+    ctx.beginPath(); ctx.arc(cx + dir.x * SHIELD_R, cy + dir.y * SHIELD_R, 7, 0, TAU); fill();
   }
   ctx.globalAlpha = 1;
 
