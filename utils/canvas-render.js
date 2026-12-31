@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.8-meteor）
-// v1.4.8：光矢=流星(白热亮核+彗发光晕+长尾收尖渐弱+尾迹星尘,速度越快尾越长),深暗绿底衬托,反杀/反弹激光保留；v1.4.6拉长拖尾；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.9-meteor-blend）
+// v1.4.9：流星头尾一体(单条连续宽度曲线+亮度单调渐弱,无菱形头/圆光晕/尾根拼接),反弹激光干净利落(白芯+薄晕两层,起收干脆)；v1.4.8流星深底；v1.4.6拉长拖尾；v1.4.2光弧比例修正(半径36/带宽8/完美区6)；v1.4.1核心下移81.3%；v1.4留存包；v1.3.6降闪、去逼近圆圈、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -20,8 +20,11 @@ export const MAX_DRAW_PARTICLES = 44;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.8-meteor';
-// 光矢形态（v1.4.8流星）：白热亮核 + 长尾收尖渐弱 + 尾迹火花星尘，像流星划过深空。
+export const VERSION = 'v1.4.9-meteor-blend';
+// 光矢形态（v1.4.9流星头尾一体）：一颗完整流星，不是头+尾巴拼接。
+// 旧版割裂根源：绿菱形头(暗)+圆光晕，与白色粗尾根(宽于头)在头尾交界硬拼。
+// 新版：单条连续宽度曲线(尖端圆润长到最宽->一路收尖到尾尖)，亮度从头到尾单调渐弱，
+// 分段只切同一条轮廓(相邻段共享边界宽度)，光晕拉长沿轴渐入尾部，亮脊线从头贯入尾中段渐灭。
 // 尾远处就有（普通矢远端118px），随逼近平滑渐长到196px、速度越快尾越长（疾行+35%），
 // 全程连续变化、贴近不突然拉长；尖端仍对齐像素判定尖端。深暗绿底上白核长尾最跳。
 export const BOLT_HEAD_LEN_PX = 18, BOLT_HEAVY_HEAD_LEN_PX = 22, BOLT_SMALL_HEAD_LEN_PX = 14;
@@ -34,14 +37,51 @@ export const BOLT_LEN_PX = BOLT_HEAD_LEN_PX + BOLT_TRAIL_NEAR_PX;
 export const BOLT_HEAVY_LEN_PX = BOLT_HEAVY_HEAD_LEN_PX + BOLT_HEAVY_TRAIL_NEAR_PX;
 export const BOLT_SMALL_LEN_PX = BOLT_SMALL_HEAD_LEN_PX + BOLT_SMALL_TRAIL_NEAR_PX;
 export const BOLT_HALF_W_PX = 6, BOLT_HEAVY_HALF_W_PX = 9, BOLT_SMALL_HALF_W_PX = 4;
-export const BOLT_TRAIL_SEGMENTS = 7; // 流星尾硬边分段数：7段长尾收尖渐弱
-export const BOLT_TRAIL_SHADES = ['#ffffff','#eaffef','#baffc9','#7dff9a','#3dff6e','#2bff62','#1fe055']; // 白热->亮绿,尾尖融入深底
-export const BOLT_TRAIL_ALPHAS = [1,0.95,0.86,0.72,0.54,0.34,0.16]; // 头实尾虚:流星渐弱消失,不弱头不糊尾
-export const BOLT_TRAIL_WIDTH_SCALE = [1.25,1.12,0.94,0.72,0.5,0.3,0.12]; // 向尾收尖成流星尾尖
+export const METEOR_BODY_SEGMENTS = 9; // 流星本体分段：只切同一条连续轮廓,相邻段共享边界宽度无拼接缝
+export const BOLT_TRAIL_SEGMENTS = METEOR_BODY_SEGMENTS; // 兼容旧名
+// 本体亮度单调渐弱：头最白最实 -> 尾尖亮绿半透融入深底,头尾无亮度跳变
+export const BOLT_TRAIL_SHADES = ['#ffffff','#f4fff6','#eaffef','#d2ffe0','#baffc9','#8fffab','#5cff85','#2bff62','#1fe055'];
+export const BOLT_TRAIL_ALPHAS = [1,1,0.98,0.94,0.86,0.72,0.54,0.34,0.16];
+export const METEOR_SPINE_SEGMENTS = 4; // 亮脊线段数：白芯从头贯入尾中段渐灭,头尾一体
+export const METEOR_SPINE_FRACS = [0,0.14,0.27,0.39,0.5]; // 脊线覆盖本体前50%长度
+export const METEOR_SPINE_SHADES = ['#ffffff','#ffffff','#f4fff6','#eaffef'];
+export const METEOR_SPINE_ALPHAS = [0.95,0.8,0.55,0.25];
+export const METEOR_SPINE_WIDTH_SCALE = 0.42; // 脊线半宽=本体半宽×0.42,随本体一起收尖
+export const METEOR_HALO_SEGMENTS = 2; // 光晕拉长沿轴两段渐入尾部,不再是头上一个圆
+export const METEOR_HALO_FRACS = [0,0.16,0.38]; // 光晕覆盖本体前38%,向尾渐灭
+export const METEOR_HALO_WIDTH_SCALE = [1.9,1.45]; // 光晕半宽系数(×本体半宽),向尾收窄贴合本体
+export const METEOR_HALO_ALPHAS = [0.16,0.08];
 export const METEOR_SPARKS = 4; // 每颗流星尾迹火花/星尘数(沿尾散落,向后漂移渐灭)
-export const METEOR_HEAD_GLOW_R = 1.9; // 流星头部光晕半径系数(×半宽),白热核外包彗发
+export const METEOR_HEAD_GLOW_R = METEOR_HALO_WIDTH_SCALE[0]; // 兼容旧名:光晕最大半宽系数
 export const COUNTER_LASER_LEN_PX = 470; // 反杀/反弹激光：长光束贯穿整条轨道
 export const COUNTER_PULSE_LEN_PX = COUNTER_LASER_LEN_PX; // 兼容旧名
+// 激光干净利落（v1.4.9）：只两层——薄晕+白芯,不毛不糊不多层拖沓;击杀数只微增线宽
+export const LASER_LAYERS = [ // [基础线宽, 每击杀增宽, alpha, 颜色] 薄晕->白芯
+  [6, 1.2, 0.28, '#3dff6e'],
+  [2.4, 0.4, 1, '#ffffff'],
+];
+export const LASER_SOURCE_R = 4.5; // 弧盾处激光源小亮点,干脆不糊成一团
+// 激光时序：瞬间满亮 -> 短暂保持 -> 快速收掉,起收干脆不拖沓
+export function laserAlpha(k) {
+  const x = Math.max(0, Math.min(1, k));
+  return x < 0.5 ? 1 : Math.max(0, 1 - (x - 0.5) / 0.5);
+}
+// 流星连续宽度曲线：距尖端d处的半宽。尖端0 -> 头部峰值处最宽(圆润长成)
+// -> 一路平滑收尖到尾尖0。头尾交界(d=headLen)只是曲线上普通一点,无宽度/亮度跳变。
+export function meteorHalfWidthAt(d, headLen, trailLen, halfW) {
+  const len = headLen + trailLen, peak = headLen * 0.5;
+  const dd = Math.max(0, Math.min(len, d));
+  if (dd <= peak) { const x = peak ? dd / peak : 1; return halfW * Math.sqrt(Math.max(0, 2 * x - x * x)); }
+  const u = (dd - peak) / Math.max(1, len - peak);
+  return halfW * Math.pow(1 - u, 1.28);
+}
+// 本体分段边界(距尖端距离)：头密尾疏,亮度变化快的头部切细、尾部切粗
+export function meteorSegmentBounds(headLen, trailLen) {
+  const len = headLen + trailLen, out = [];
+  for (let i = 0; i <= METEOR_BODY_SEGMENTS; i++)
+    out.push(len * Math.pow(i / METEOR_BODY_SEGMENTS, 1.45));
+  return out;
+}
 // 拖尾长度：dist平滑渐长 x 速度系数（speed约0.24慢..0.74疾行，系数0.9..1.25）
 export function boltTrailLen(dist = 1, kind = 'normal', small = false, speed = 0.36) {
   const d = Math.max(0, Math.min(1, dist));
@@ -324,39 +364,47 @@ export function renderFrame(ctx, g, opts = {}) {
   }
   ctx.globalAlpha = 1;
 
-  // 光矢：菱形头+拉长拖尾像光飞来（v1.4.6：远处就有长拖尾、平滑渐长不突变）
+  // 光矢=流星头尾一体（v1.4.9）：单条连续宽度曲线从尖端圆润长到最宽、一路收尖到尾尖，
+  // 亮度单调渐弱；无菱形头、无圆光晕、无尾根拼接。远处已有长尾、平滑渐长、速度越快尾越长。
   const bolts = [...(g.bolts || [])].sort((a, b) => b.dist - a.dist);
   for (const b of bolts) {
     const geo = boltDrawGeometry(b.angle, b.dist, b.kind, b.small, b.speed);
     const dir = geo.dir, hw = geo.halfW;
     const tipx = geo.tipX + sh.x, tipy = geo.tipY + sh.y;       // 尖端=像素判定尖端
-    const backx = geo.headTailX + sh.x, backy = geo.headTailY + sh.y; // 头尾距尖端恒定头长
-    const mx = geo.midX + sh.x, my = geo.midY + sh.y;
-    const lx = mx - dir.y * hw, ly = my + dir.x * hw;
-    const rx = mx + dir.y * hw, ry = my - dir.x * hw;
-    // 流星彗发光晕：白热核外两层柔光（深底上跳出，不刺眼低alpha）
-    ctx.globalAlpha = 0.16; ctx.fillStyle = '#baffc9';
-    ctx.beginPath(); ctx.arc(mx, my, hw * METEOR_HEAD_GLOW_R, 0, TAU); fill();
-    ctx.globalAlpha = 0.3; ctx.fillStyle = '#eaffef';
-    ctx.beginPath(); ctx.arc(mx, my, hw * 1.25, 0, TAU); fill();
-    ctx.globalAlpha = 1;
-    // 流星长尾：头后硬边7段，白热->亮绿收尖渐弱，尾尖融入深底
-    const trailShades = BOLT_TRAIL_SHADES;
-    const trailAlphas = BOLT_TRAIL_ALPHAS;
-    for (let seg = 0; seg < BOLT_TRAIL_SEGMENTS; seg++) {
-      const d0 = geo.headLen + geo.trailLen * seg / BOLT_TRAIL_SEGMENTS;
-      const d1 = geo.headLen + geo.trailLen * (seg + 1) / BOLT_TRAIL_SEGMENTS;
-      const w0 = hw * BOLT_TRAIL_WIDTH_SCALE[seg], w1 = hw * BOLT_TRAIL_WIDTH_SCALE[Math.min(BOLT_TRAIL_SEGMENTS-1,seg+1)] * 0.92;
+    const mx = geo.midX + sh.x, my = geo.midY + sh.y;           // 头部中心(trait标记锚点)
+    const bodyW = d => meteorHalfWidthAt(d, geo.headLen, geo.trailLen, hw);
+    // 沿轴梯形段：d0/d1距尖端距离,w0/w1对应半宽;相邻段共享边界宽度,轮廓无缝
+    const segQuad = (d0, d1, w0, w1) => {
       const ax = tipx + dir.x * d0, ay = tipy + dir.y * d0;
       const bx2 = tipx + dir.x * d1, by2 = tipy + dir.y * d1;
-      ctx.globalAlpha = trailAlphas[seg]; ctx.fillStyle = trailShades[seg];
       ctx.beginPath();
       ctx.moveTo(ax - dir.y * w0, ay + dir.x * w0);
-      ctx.lineTo(bx2 - dir.y * Math.max(0.6, w1), by2 + dir.x * Math.max(0.6, w1));
-      ctx.lineTo(bx2 + dir.y * Math.max(0.6, w1), by2 - dir.x * Math.max(0.6, w1));
+      ctx.lineTo(bx2 - dir.y * w1, by2 + dir.x * w1);
+      ctx.lineTo(bx2 + dir.y * w1, by2 - dir.x * w1);
       ctx.lineTo(ax + dir.y * w0, ay - dir.x * w0);
       ctx.closePath(); fill();
+    };
+    // 光晕拉长沿轴：从尖端向尾渐窄渐淡贴合本体,渐入尾部(不再是头上一个圆)
+    for (let seg = 0; seg < METEOR_HALO_SEGMENTS; seg++) {
+      const d0 = geo.len * METEOR_HALO_FRACS[seg], d1 = geo.len * METEOR_HALO_FRACS[seg + 1];
+      const s0 = METEOR_HALO_WIDTH_SCALE[seg];
+      const s1 = seg + 1 < METEOR_HALO_SEGMENTS ? METEOR_HALO_WIDTH_SCALE[seg + 1] : 1.15;
+      ctx.globalAlpha = METEOR_HALO_ALPHAS[seg]; ctx.fillStyle = '#7dff9a';
+      segQuad(d0, d1, Math.max(hw * 0.55, bodyW(d0) * s0), bodyW(d1) * s1);
     }
+    // 本体9段：同一条轮廓切段上色,头白实->尾亮绿半透,亮度单调渐弱无跳变
+    const bounds = meteorSegmentBounds(geo.headLen, geo.trailLen);
+    for (let seg = 0; seg < METEOR_BODY_SEGMENTS; seg++) {
+      ctx.globalAlpha = BOLT_TRAIL_ALPHAS[seg]; ctx.fillStyle = BOLT_TRAIL_SHADES[seg];
+      segQuad(bounds[seg], bounds[seg + 1], bodyW(bounds[seg]), bodyW(bounds[seg + 1]));
+    }
+    // 亮脊线：白芯从尖端贯入尾中段渐灭,随本体一起收尖,头尾一体
+    for (let seg = 0; seg < METEOR_SPINE_SEGMENTS; seg++) {
+      const d0 = geo.len * METEOR_SPINE_FRACS[seg], d1 = geo.len * METEOR_SPINE_FRACS[seg + 1];
+      ctx.globalAlpha = METEOR_SPINE_ALPHAS[seg]; ctx.fillStyle = METEOR_SPINE_SHADES[seg];
+      segQuad(d0, d1, bodyW(d0) * METEOR_SPINE_WIDTH_SCALE, bodyW(d1) * METEOR_SPINE_WIDTH_SCALE);
+    }
+    ctx.globalAlpha = 1;
     // 流星尾迹火花/星尘：沿尾散落、向后漂移、越远越小越淡（确定性伪随机,不闪烁乱跳）
     for (let si = 0; si < METEOR_SPARKS; si++) {
       const seed = ((b.id || 7) * 131 + si * 57 + Math.round(b.angle) * 3) >>> 0;
@@ -372,22 +420,9 @@ export function renderFrame(ctx, g, opts = {}) {
       fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
     }
     ctx.globalAlpha = 1;
-    // 本体菱形分面：左亮右暗（光矢6档），形态全程一致
-    ctx.fillStyle = b.kind === 'heavy' ? BOLT_SHADES[2] : BOLT_SHADES[4];
-    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(lx, ly); ctx.lineTo(mx, my); ctx.closePath(); fill();
-    ctx.fillStyle = b.kind === 'heavy' ? BOLT_SHADES[1] : BOLT_SHADES[3];
-    ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(mx, my); ctx.lineTo(rx, ry); ctx.closePath(); fill();
-    ctx.fillStyle = BOLT_SHADES[2];
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(backx, backy); ctx.lineTo(mx, my); ctx.closePath(); fill();
-    ctx.fillStyle = BOLT_SHADES[0];
-    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
-    ctx.fillStyle = BOLT_SHADES[5]; // 流星白热亮核：头部最亮点,深底上第一眼锁定
-    ctx.beginPath(); ctx.arc(mx - dir.x * hw * 0.25, my - dir.y * hw * 0.25, Math.max(1.8, hw * 0.55), 0, TAU); fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(mx - dir.x * hw * 0.45, my - dir.y * hw * 0.45, Math.max(1, hw * 0.3), 0, TAU); fill();
-    // 无逼近提示圆圈：菱形头+拉长拖尾，像素判定对齐尖端
-    if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线（固定形态内）
-      ctx.strokeStyle = '#12803a'; // 重矢裂纹:可见绿,不用近黑 ctx.lineWidth = 1.6;
+    // 无逼近提示圆圈：流星本体尖端=像素判定尖端
+    if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线压在亮本体上
+      ctx.strokeStyle = '#12803a'; ctx.lineWidth = 1.6; // 重矢裂纹:可见绿,不用近黑
       ctx.beginPath();
       ctx.moveTo(mx - hw * 0.9, my - hw * 0.5); ctx.lineTo(mx, my + hw * 0.1);
       ctx.lineTo(mx + hw * 0.7, my - hw * 0.3); stroke();
@@ -406,29 +441,24 @@ export function renderFrame(ctx, g, opts = {}) {
       for(const sgn of [-1,1]){ctx.beginPath();
         ctx.moveTo(mx+dir.y*sgn*(hw+3)-dir.x*5,my-dir.x*sgn*(hw+3)-dir.y*5);
         ctx.lineTo(mx+dir.y*sgn*(hw+3)+dir.x*5,my-dir.x*sgn*(hw+3)+dir.y*5);stroke();}}
-    if(b.small){ctx.globalAlpha=0.9;ctx.fillStyle=BOLT_SHADES[5];fillRect(mx-1.5,my-1.5,3,3);ctx.globalAlpha=1;}
   }
   ctx.globalAlpha = 1;
 
-  // 反杀/反弹激光（v1.4.6恢复激光形态）：长光束沿原轨道贯穿整屏，
-  // 三层（外晕/中层/白芯）从弧盾直射屏外，与来袭光矢的拉长拖尾一眼可分。
+  // 反杀/反弹激光干净利落（v1.4.9）：单束两层(薄晕+白芯)沿原轨道贯穿整屏，
+  // 瞬间满亮、短暂保持、快速收掉;不毛不糊,与来袭流星长尾一眼可分。
   if (fx) for (const bm of fx.beams) {
     const k = bm.age / bm.ttl, dir = dirOf(bm.angle);
     const r0 = SHIELD_R - 6, r1 = COUNTER_LASER_LEN_PX; // 贯穿：弧盾->屏外
-    const fade = Math.min(1, (1 - k) * 2.2);           // 先满亮后衰减
-    const layers = [ // [线宽, alpha, 颜色] 外晕->白芯
-      [15 + (bm.kills || 0) * 3, 0.22, GREENS.trackHot],
-      [7.5 + (bm.kills || 0) * 1.5, 0.55, GREENS.bolt],
-      [3.2, 0.95, '#ffffff'],
-    ];
-    for (const [lw, al, col] of layers) {
-      ctx.globalAlpha = fade * al; ctx.strokeStyle = col; ctx.lineWidth = lw;
+    const fade = laserAlpha(k);
+    for (const [lw0, lwKill, al, col] of LASER_LAYERS) {
+      ctx.globalAlpha = fade * al; ctx.strokeStyle = col;
+      ctx.lineWidth = lw0 + Math.min(3, bm.kills || 0) * lwKill;
       ctx.beginPath();
       ctx.moveTo(cx + dir.x * r0, cy + dir.y * r0);
       ctx.lineTo(cx + dir.x * r1, cy + dir.y * r1); stroke();
     }
-    ctx.globalAlpha = fade * 0.85; ctx.fillStyle = '#ffffff'; // 弧盾处激光源亮点
-    ctx.beginPath(); ctx.arc(cx + dir.x * SHIELD_R, cy + dir.y * SHIELD_R, 7, 0, TAU); fill();
+    ctx.globalAlpha = fade; ctx.fillStyle = '#ffffff'; // 弧盾处激光源小亮点
+    ctx.beginPath(); ctx.arc(cx + dir.x * SHIELD_R, cy + dir.y * SHIELD_R, LASER_SOURCE_R, 0, TAU); fill();
   }
   ctx.globalAlpha = 1;
 

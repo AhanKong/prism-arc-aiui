@@ -6,7 +6,7 @@
 export default { data:{diag:'ctx未取',tick:0},
  onReady(){let ctx=null;try{ctx=wx.createCanvasContext('sc');}catch(e){}
    this.ctx=ctx;
-   this.setData({diag:(ctx?'ctxOK':'ctxNULL')+' wx='+(typeof wx)+' v1.4.8-meteor'});
+   this.setData({diag:(ctx?'ctxOK':'ctxNULL')+' wx='+(typeof wx)+' v1.4.9-meteor-blend'});
    const draw=()=>{if(!this.ctx)return;const c=this.ctx;
      c.fillStyle='#052412';c.fillRect(0,0,232,140);
      c.fillStyle='#2bff62';c.fillRect(16,16,88,52);
@@ -18,7 +18,7 @@ export default { data:{diag:'ctx未取',tick:0},
  onKeyUp(e){if(e&&e.code==='Backspace')wx.navigateBack();} };
 </script>
 <template><view class="page">
-<view class="row"><view class="cell"><text class="t">1文字 TEXT OK</text><text class="t">v1.4.8-meteor</text></view>
+<view class="row"><view class="cell"><text class="t">1文字 TEXT OK</text><text class="t">v1.4.9-meteor-blend</text></view>
 <view class="cell"><view class="block"></view><text class="t">2色块view</text></view></view>
 <view class="row"><view class="cell"><canvas id="sc" width="232" height="140"></canvas><text class="t">3裸canvas</text></view>
 <view class="cell"><image src="../../assets/check.png" class="img"></image><text class="t">4image本地图</text></view></view>
