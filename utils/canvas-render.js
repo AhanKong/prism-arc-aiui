@@ -1,4 +1,4 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.6-long-trail）
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.7-no-black）
 // v1.4.6：光矢=菱形头+拉长拖尾(远处96px起平滑渐长像光),反杀/反弹恢复激光长光束贯穿；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
@@ -20,7 +20,7 @@ export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制�
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.6-long-trail';
+export const VERSION = 'v1.4.7-no-black';
 // 光矢形态（v1.4.6定版）：菱形头 + 拉长拖尾，像光一样强。
 // 拖尾远处就有（普通矢远端96px），随逼近平滑渐长到168px、随速度再拉长，
 // 全程连续变化、贴近不突然拉长；尖端仍对齐像素判定尖端。
@@ -82,16 +82,17 @@ export const boltZ = dist => 1.1 + Math.max(0, Math.min(1, dist)) * 22; // 兼�
 export const laneOf = angle => Math.sin(angle * Math.PI / 180) * 1.15;
 
 // neon定版硬边明度分面17档：核心8/光矢6/背景3，不靠柔光晕与半透明拖尾
-export const CORE_SHADES = ['#063d16','#0a5c22','#0f7a30','#17a844','#1fe055','#3dff6e','#7dff9a','#eaffef'];
-export const BOLT_SHADES = ['#0f7a30','#17a844','#2bff62','#7dff9a','#baffc9','#ffffff'];
-export const BG_SHADES = ['#063d16','#0a5c22','#12803a']; // v1.4.5删黑屏:背景最暗档也是可见绿,全程有内容不黑闪
-export const MIN_BG_BRIGHTNESS = 61; // BG_SHADES[0]绿色通道下限,测试断言无黑屏帧
+export const CORE_SHADES = ['#0f7a30','#12803a','#17a844','#1fe055','#2bff62','#3dff6e','#7dff9a','#eaffef']; // v1.4.7删黑屏:核心暗面也抬到可见绿
+export const BOLT_SHADES = ['#17a844','#1fe055','#2bff62','#7dff9a','#baffc9','#ffffff'];
+export const BG_SHADES = ['#12803a','#17a844','#1cbf4d']; // v1.4.7删黑屏:背景最暗档亮度>=99,底部/四角不再压暗绿
+export const MIN_BG_BRIGHTNESS = 128; // BG_SHADES[0]绿色通道下限,测试断言无黑屏
+export const NEAR_BLACK_LUM = 64; // 近黑定义:相对亮度<64(四分之一亮度),全场景黑像素须<1%
 const GREENS = {
   bg0: BG_SHADES[0], nebula: BG_SHADES[2], glow: CORE_SHADES[1],
-  track: '#0f7a30', trackHot: '#1fe055', star: '#2bff62', faint: '#12803a',
+  track: '#1fe055', trackHot: '#2bff62', star: '#baffc9', faint: '#7dff9a',
   bolt: BOLT_SHADES[4], boltCore: BOLT_SHADES[5], heavy: BOLT_SHADES[2],
-  arc: '#3dff6e', arcDim: '#0d5c24', core: CORE_SHADES[7], coreMid: CORE_SHADES[6],
-  hud: '#3dff6e', beam: '#eaffef',
+  arc: '#3dff6e', arcDim: '#12803a', core: CORE_SHADES[7], coreMid: CORE_SHADES[6],
+  hud: '#eaffef', beam: '#eaffef',
 };
 export const TRACKS_RENDER = [-66, -33, 0, 33, 66];
 export const SCENERY_MAX_ALPHA = 0.8; // 风景明度封顶:只用BG_SHADES暗档,不抢光矢与白区
@@ -361,7 +362,7 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.beginPath(); ctx.arc(mx - hw * 0.18, my - hw * 0.2, Math.max(1.2, hw * 0.3), 0, TAU); fill();
     // 无逼近提示圆圈：菱形头+拉长拖尾，像素判定对齐尖端
     if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线（固定形态内）
-      ctx.strokeStyle = '#021a07'; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#12803a'; // 重矢裂纹:可见绿,不用近黑 ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(mx - hw * 0.9, my - hw * 0.5); ctx.lineTo(mx, my + hw * 0.1);
       ctx.lineTo(mx + hw * 0.7, my - hw * 0.3); stroke();
@@ -520,7 +521,7 @@ export function renderFrame(ctx, g, opts = {}) {
   const maxHp = g.maxHp ?? 3;
   for (let i = 0; i < maxHp; i++) { // 护盾格靠线宽/间隔看清,格数随核心构筑
     const a0 = Math.PI * 0.30 + i * (1.38 / maxHp);
-    ctx.strokeStyle = i < (g.hp ?? 3) ? '#baffc9' : '#0a2e14';
+    ctx.strokeStyle = i < (g.hp ?? 3) ? '#ffffff' : '#17a844'; // 空护盾格可见绿,不用近黑
     ctx.lineWidth = HP_LINE_W;
     ctx.beginPath(); ctx.arc(kx, ky, HP_RING_R, a0, a0 + 1.38 / maxHp - 0.12); stroke();
   }
