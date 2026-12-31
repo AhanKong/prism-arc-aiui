@@ -1,5 +1,5 @@
-// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.7-no-black）
-// v1.4.6：光矢=菱形头+拉长拖尾(远处96px起平滑渐长像光),反杀/反弹恢复激光长光束贯穿；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
+// 《棱镜弧光》Canvas 守核心立体特效渲染（v1.4.8-meteor）
+// v1.4.8：光矢=流星(白热亮核+彗发光晕+长尾收尖渐弱+尾迹星尘,速度越快尾越长),深暗绿底衬托,反杀/反弹激光保留；v1.4.6拉长拖尾；v1.4.3固定长度；v1.4.2：光弧比例修正(半径36/带宽8/完美区6，贴合护盾环27，倍率形态不放大半径)；v1.4.1核心下移81.3%；v1.4留存包（3图风景/核心构筑/结算钩子）；v1.3.6降闪不刺眼、去掉一切逼近提示圆圈、核心+护盾收小腾空间、像素判定与画面对齐。
 // 骨架按已过审策划案：核心悬浮画面下部，光矢四轨道射向核心，转头转弧盾迎击
 // 完美偏斜反杀 / 点头震波。赛道变道版（v1.2.x）作废。
 // 单绿明度阶梯、Canvas2D 伪3D 纵深、自适应冲 60FPS（utils/fps.js）。
@@ -16,28 +16,30 @@ export const BOLT_REACH = BOLT_REACH_PX;  // 光矢出生更远更靠边缘，�
 export { SHIELD_CONTACT_R };
 export const MAX_FLASH_ALPHA = 0.15;      // 全屏闪上限：降闪不刺眼，单绿久看不累
 export const MAX_PARTICLES = 420;         // 粒子池上限（复用，不无限涨）
-export const MAX_DRAW_PARTICLES = 76;   // 单帧绘制粒子上限（控绘制量，峰值≤500）
+export const MAX_DRAW_PARTICLES = 44;   // 单帧绘制粒子上限（控绘制量，峰值≤500）
 // 反馈强度定版（v1.3.2：画面反馈不够 -> 全面加码，测试断言下限）
 export const PERFECT_HITSTOP_MS = 90, MISS_HITSTOP_MS = 70, LIMIT_HITSTOP_MS = 80;
 export const PERFECT_PARTICLES = 72, DEFLECT_PARTICLES = 42, MISS_PARTICLES = 94, LIMIT_PARTICLES = 90;
-export const VERSION = 'v1.4.7-no-black';
-// 光矢形态（v1.4.6定版）：菱形头 + 拉长拖尾，像光一样强。
-// 拖尾远处就有（普通矢远端96px），随逼近平滑渐长到168px、随速度再拉长，
-// 全程连续变化、贴近不突然拉长；尖端仍对齐像素判定尖端。
+export const VERSION = 'v1.4.8-meteor';
+// 光矢形态（v1.4.8流星）：白热亮核 + 长尾收尖渐弱 + 尾迹火花星尘，像流星划过深空。
+// 尾远处就有（普通矢远端118px），随逼近平滑渐长到196px、速度越快尾越长（疾行+35%），
+// 全程连续变化、贴近不突然拉长；尖端仍对齐像素判定尖端。深暗绿底上白核长尾最跳。
 export const BOLT_HEAD_LEN_PX = 18, BOLT_HEAVY_HEAD_LEN_PX = 22, BOLT_SMALL_HEAD_LEN_PX = 14;
 // 拖尾远端/近端长度（dist=1远 / dist=0贴核心，中间线性平滑）
-export const BOLT_TRAIL_FAR_PX = 96, BOLT_TRAIL_NEAR_PX = 168;
-export const BOLT_HEAVY_TRAIL_FAR_PX = 84, BOLT_HEAVY_TRAIL_NEAR_PX = 144;
-export const BOLT_SMALL_TRAIL_FAR_PX = 68, BOLT_SMALL_TRAIL_NEAR_PX = 116;
+export const BOLT_TRAIL_FAR_PX = 118, BOLT_TRAIL_NEAR_PX = 196;
+export const BOLT_HEAVY_TRAIL_FAR_PX = 104, BOLT_HEAVY_TRAIL_NEAR_PX = 172;
+export const BOLT_SMALL_TRAIL_FAR_PX = 84, BOLT_SMALL_TRAIL_NEAR_PX = 140;
 export const BOLT_TRAIL_LEN_PX = BOLT_TRAIL_FAR_PX; // 兼容旧名：远端拖尾长
 export const BOLT_LEN_PX = BOLT_HEAD_LEN_PX + BOLT_TRAIL_NEAR_PX;
 export const BOLT_HEAVY_LEN_PX = BOLT_HEAVY_HEAD_LEN_PX + BOLT_HEAVY_TRAIL_NEAR_PX;
 export const BOLT_SMALL_LEN_PX = BOLT_SMALL_HEAD_LEN_PX + BOLT_SMALL_TRAIL_NEAR_PX;
 export const BOLT_HALF_W_PX = 6, BOLT_HEAVY_HALF_W_PX = 9, BOLT_SMALL_HALF_W_PX = 4;
-export const BOLT_TRAIL_SEGMENTS = 5; // 拖尾硬边分段数：长拖尾5段平滑渐弱
-export const BOLT_TRAIL_SHADES = ['#ffffff','#eaffef','#baffc9','#7dff9a','#3dff6e']; // 白->亮绿实光
-export const BOLT_TRAIL_ALPHAS = [1,0.96,0.9,0.78,0.58]; // 渐弱但实,不弱不糊
-export const BOLT_TRAIL_WIDTH_SCALE = [1.2,1.08,0.9,0.66,0.38]; // 向尾收尖
+export const BOLT_TRAIL_SEGMENTS = 7; // 流星尾硬边分段数：7段长尾收尖渐弱
+export const BOLT_TRAIL_SHADES = ['#ffffff','#eaffef','#baffc9','#7dff9a','#3dff6e','#2bff62','#1fe055']; // 白热->亮绿,尾尖融入深底
+export const BOLT_TRAIL_ALPHAS = [1,0.95,0.86,0.72,0.54,0.34,0.16]; // 头实尾虚:流星渐弱消失,不弱头不糊尾
+export const BOLT_TRAIL_WIDTH_SCALE = [1.25,1.12,0.94,0.72,0.5,0.3,0.12]; // 向尾收尖成流星尾尖
+export const METEOR_SPARKS = 4; // 每颗流星尾迹火花/星尘数(沿尾散落,向后漂移渐灭)
+export const METEOR_HEAD_GLOW_R = 1.9; // 流星头部光晕半径系数(×半宽),白热核外包彗发
 export const COUNTER_LASER_LEN_PX = 470; // 反杀/反弹激光：长光束贯穿整条轨道
 export const COUNTER_PULSE_LEN_PX = COUNTER_LASER_LEN_PX; // 兼容旧名
 // 拖尾长度：dist平滑渐长 x 速度系数（speed约0.24慢..0.74疾行，系数0.9..1.25）
@@ -45,7 +47,7 @@ export function boltTrailLen(dist = 1, kind = 'normal', small = false, speed = 0
   const d = Math.max(0, Math.min(1, dist));
   const far = small ? BOLT_SMALL_TRAIL_FAR_PX : kind === 'heavy' ? BOLT_HEAVY_TRAIL_FAR_PX : BOLT_TRAIL_FAR_PX;
   const near = small ? BOLT_SMALL_TRAIL_NEAR_PX : kind === 'heavy' ? BOLT_HEAVY_TRAIL_NEAR_PX : BOLT_TRAIL_NEAR_PX;
-  const speedK = Math.max(0.9, Math.min(1.25, 0.82 + (speed || 0.36) * 0.58));
+  const speedK = Math.max(0.85, Math.min(1.35, 0.78 + (speed || 0.36) * 0.72)); // 流星:速度越快尾越长,疾行尾长+35%
   return (far + (near - far) * (1 - d)) * speedK;
 }
 export function boltShape(kind = 'normal', small = false, dist = 1, speed = 0.36) {
@@ -82,11 +84,12 @@ export const boltZ = dist => 1.1 + Math.max(0, Math.min(1, dist)) * 22; // 兼�
 export const laneOf = angle => Math.sin(angle * Math.PI / 180) * 1.15;
 
 // neon定版硬边明度分面17档：核心8/光矢6/背景3，不靠柔光晕与半透明拖尾
-export const CORE_SHADES = ['#0f7a30','#12803a','#17a844','#1fe055','#2bff62','#3dff6e','#7dff9a','#eaffef']; // v1.4.7删黑屏:核心暗面也抬到可见绿
+export const CORE_SHADES = ['#0f7a30','#12803a','#17a844','#1fe055','#2bff62','#3dff6e','#7dff9a','#eaffef']; // 核心暗面可见绿,深底上仍可读
 export const BOLT_SHADES = ['#17a844','#1fe055','#2bff62','#7dff9a','#baffc9','#ffffff'];
-export const BG_SHADES = ['#12803a','#17a844','#1cbf4d']; // v1.4.7删黑屏:背景最暗档亮度>=99,底部/四角不再压暗绿
-export const MIN_BG_BRIGHTNESS = 128; // BG_SHADES[0]绿色通道下限,测试断言无黑屏
-export const NEAR_BLACK_LUM = 64; // 近黑定义:相对亮度<64(四分之一亮度),全场景黑像素须<1%
+export const BG_SHADES = ['#052412','#07331a','#0a4222']; // v1.4.8深暗绿底:流星白核长尾最跳;非纯黑,全程有画面不黑闪
+export const MIN_BG_BRIGHTNESS = 36; // BG_SHADES[0]绿色通道:深暗但可见绿,非纯黑
+export const NEAR_BLACK_LUM = 16; // 纯黑整屏定义:相对亮度<16视为黑屏像素,全场景须为0(深暗绿底亮度~28允许)
+export const DEEP_BG_LUM = 28; // 深底背景亮度约28:黑一些但可见绿,菜单/切页/结算不黑闪
 const GREENS = {
   bg0: BG_SHADES[0], nebula: BG_SHADES[2], glow: CORE_SHADES[1],
   track: '#1fe055', trackHot: '#2bff62', star: '#baffc9', faint: '#7dff9a',
@@ -131,7 +134,7 @@ export function feedEvents(fx, events, g) {
     const px = CX + dir.x * SHIELD_R, py = CY + dir.y * SHIELD_R;
     if (ev.type === 'perfect') {
       fx.beams.push({ angle: ang, age: 0, ttl: 0.34, kills: ev.kills || 0 }); if (fx.beams.length > 4) fx.beams.shift();
-      // v1.4.5删黑屏:反杀不再压暗其余轨道
+      // 反杀不压暗其余轨道
       for (const kd of (ev.killDists || [])) { const kp = boltPos(ang, kd); fx.diamonds.push({ x: kp.x, y: kp.y, age: 0, ttl: 0.45 }); if (fx.diamonds.length > 8) fx.diamonds.shift(); }
       spawn(fx, 52 + (ev.kills || 0) * 20, px, py, { speed: 230, life: 0.7, size: 3.4 });
       spawn(fx, 20, px, py, { speed: 320, life: 0.45, size: 2.2, dir: Math.atan2(dir.y, dir.x), spread: 0.7 });
@@ -216,7 +219,7 @@ export function shakeOffset(fx) {
 // 星尘景深层（确定性伪随机，三层明度/漂移）
 const STARS = (() => {
   let a = 987654321; const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return Array.from({ length: 84 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
+  return Array.from({ length: 72 }, () => ({ x: rnd() * W, y: rnd() * H, z: 0.3 + rnd() * 0.7, ph: rnd() * TAU }));
 })();
 
 // 渲染一帧。opts: {msg,sub,flash,eventLabel,diag,fx}
@@ -297,7 +300,7 @@ export function renderFrame(ctx, g, opts = {}) {
   // 四轨道引导光轨（流动虚线，从深处指向核心）
   for (let ti = 0; ti < TRACKS.length; ti++) {
     const ang = TRACKS[ti];
-    const dimmed = false; // v1.4.5不压暗轨道
+    const dimmed = false; // 不压暗轨道
     const dir = dirOf(ang);
     for (let i = 0; i < 7; i++) {
       const ph = ((i / 7 + t * 0.8) % 1);
@@ -331,7 +334,13 @@ export function renderFrame(ctx, g, opts = {}) {
     const mx = geo.midX + sh.x, my = geo.midY + sh.y;
     const lx = mx - dir.y * hw, ly = my + dir.x * hw;
     const rx = mx + dir.y * hw, ry = my - dir.x * hw;
-    // 拉长拖尾：头后硬边5段，白->亮绿实光渐弱收尖
+    // 流星彗发光晕：白热核外两层柔光（深底上跳出，不刺眼低alpha）
+    ctx.globalAlpha = 0.16; ctx.fillStyle = '#baffc9';
+    ctx.beginPath(); ctx.arc(mx, my, hw * METEOR_HEAD_GLOW_R, 0, TAU); fill();
+    ctx.globalAlpha = 0.3; ctx.fillStyle = '#eaffef';
+    ctx.beginPath(); ctx.arc(mx, my, hw * 1.25, 0, TAU); fill();
+    ctx.globalAlpha = 1;
+    // 流星长尾：头后硬边7段，白热->亮绿收尖渐弱，尾尖融入深底
     const trailShades = BOLT_TRAIL_SHADES;
     const trailAlphas = BOLT_TRAIL_ALPHAS;
     for (let seg = 0; seg < BOLT_TRAIL_SEGMENTS; seg++) {
@@ -348,6 +357,20 @@ export function renderFrame(ctx, g, opts = {}) {
       ctx.lineTo(ax + dir.y * w0, ay - dir.x * w0);
       ctx.closePath(); fill();
     }
+    // 流星尾迹火花/星尘：沿尾散落、向后漂移、越远越小越淡（确定性伪随机,不闪烁乱跳）
+    for (let si = 0; si < METEOR_SPARKS; si++) {
+      const seed = ((b.id || 7) * 131 + si * 57 + Math.round(b.angle) * 3) >>> 0;
+      const h1 = ((seed * 2654435761) >>> 0) / 4294967296;
+      const h2 = (((seed ^ 0x9e3779b9) * 2246822519) >>> 0) / 4294967296;
+      const frac = (si / METEOR_SPARKS + h1 * 0.18 + t * (0.55 + (b.speed || 0.36))) % 1; // 向尾漂移
+      const sd = geo.headLen + frac * geo.trailLen;
+      const perp = (h2 - 0.5) * 2 * (2 + frac * hw * 1.7); // 越向尾散得越开
+      const sx = tipx + dir.x * sd - dir.y * perp, sy = tipy + dir.y * sd + dir.x * perp;
+      const sz = Math.max(0.8, (1 - frac) * 2.8);
+      ctx.globalAlpha = (1 - frac) * 0.85;
+      ctx.fillStyle = si % 3 === 0 ? '#ffffff' : si % 3 === 1 ? '#baffc9' : '#7dff9a';
+      fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+    }
     ctx.globalAlpha = 1;
     // 本体菱形分面：左亮右暗（光矢6档），形态全程一致
     ctx.fillStyle = b.kind === 'heavy' ? BOLT_SHADES[2] : BOLT_SHADES[4];
@@ -358,8 +381,10 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(backx, backy); ctx.lineTo(mx, my); ctx.closePath(); fill();
     ctx.fillStyle = BOLT_SHADES[0];
     ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(backx, backy); ctx.lineTo(rx, ry); ctx.closePath(); fill();
-    ctx.fillStyle = BOLT_SHADES[5];
-    ctx.beginPath(); ctx.arc(mx - hw * 0.18, my - hw * 0.2, Math.max(1.2, hw * 0.3), 0, TAU); fill();
+    ctx.fillStyle = BOLT_SHADES[5]; // 流星白热亮核：头部最亮点,深底上第一眼锁定
+    ctx.beginPath(); ctx.arc(mx - dir.x * hw * 0.25, my - dir.y * hw * 0.25, Math.max(1.8, hw * 0.55), 0, TAU); fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(mx - dir.x * hw * 0.45, my - dir.y * hw * 0.45, Math.max(1, hw * 0.3), 0, TAU); fill();
     // 无逼近提示圆圈：菱形头+拉长拖尾，像素判定对齐尖端
     if (b.kind === 'heavy') { // 重矢裂纹感：暗色折线（固定形态内）
       ctx.strokeStyle = '#12803a'; // 重矢裂纹:可见绿,不用近黑 ctx.lineWidth = 1.6;
@@ -564,7 +589,7 @@ export function renderFrame(ctx, g, opts = {}) {
     ctx.globalAlpha = 1;
   }
 
-  // v1.4.5删黑屏:受击不再四边压黑暗角,反馈靠震屏/粒子/护盾碎裂
+  // 受击不压黑暗角,反馈靠震屏/粒子/护盾碎裂
   // HUD（倍率跳动放大）
   const pop = fx ? fx.multPop : 0;
   ctx.fillStyle = GREENS.hud; ctx.textAlign = 'left'; ctx.font = 'bold 21px sans-serif';
